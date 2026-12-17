@@ -72,6 +72,8 @@ dialog{background:#f8f6ef;color:#143d34;padding:20px;border:0;border-radius:22px
 .touch.cinema #controls #stop,.touch.aboard #controls #stop{right:var(--r)}
 .touch.live #status{max-width:calc(100vw - 213px);white-space:normal}
 .touch.live.aboard #status{max-width:65vw}
+.touch.live.flying #stick{display:block;bottom:calc(var(--b) + 32px)}
+.touch.live.flying #readout{bottom:max(4px,env(safe-area-inset-bottom));font-size:12px;padding:6px 9px}
 </style>
 <canvas id="view"></canvas><div id="veil"></div><header><strong>慈溪中学　·　校园漫游</strong><button id="nav" disabled>⌖　校园地图　M</button></header>
 <footer><div><small>午后晴光　 /　 CIXI HIGH SCHOOL　 /　01</small><h1 id="place">校训广场</h1><div id="hint">W A S D　移动　 /　 鼠标环顾　 /　 Shift 加速　 /　 M 地图　 /　 Esc 暂停　 /　 R 回起点　 /　 E 召唤战机</div></div><button id="go" disabled>正在载入校园…</button></footer>
@@ -224,9 +226,9 @@ async function load(){
  for(const p of [shadow,prog]){g.useProgram(p);g.uniform1i(g.getUniformLocation(p,'leaves'),2)}
  sky=program(`#version 300 es
  out vec2 q;void main(){q=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(q,1.,1.);}`,`#version 300 es
- precision highp float;in vec2 q;out vec4 c;uniform vec2 tilt;uniform vec3 horizon;
- void main(){float h=clamp(sin(tilt.x)+q.y*tilt.y*cos(tilt.x),0.,1.);vec3 rgb=mix(vec3(.85,.923,.974),vec3(.19,.52,.86),pow(h,.63));
- float down=-sin(tilt.x)-q.y*tilt.y*cos(tilt.x);
+ precision highp float;in vec2 q;out vec4 c;uniform vec2 tilt,bankAxis;uniform vec3 horizon;
+ void main(){float h=clamp(sin(tilt.x)+dot(q,bankAxis)*tilt.y*cos(tilt.x),0.,1.);vec3 rgb=mix(vec3(.85,.923,.974),vec3(.19,.52,.86),pow(h,.63));
+ float down=-sin(tilt.x)-dot(q,bankAxis)*tilt.y*cos(tilt.x);
  if(down>0.&&horizon.z>5.){
   float distanceToLand=horizon.z/down;
   vec2 ground=q*distanceToLand*.036+horizon.xy*.015;
@@ -262,12 +264,13 @@ function pass(refl,w,h,wet){
  let sign=refl?-1:1;
 
  let a=cv.width/cv.height,t=touch?Math.min(1.05,.63/Math.sqrt(Math.min(1,a))):.63,sy=Math.sin(yaw),cy=Math.cos(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
- g.viewport(0,0,w,h);g.clear(g.DEPTH_BUFFER_BIT);g.disable(g.DEPTH_TEST);g.useProgram(sky);g.uniform3f(g.getUniformLocation(sky,'horizon'),x,y,z);g.uniform2f(g.getUniformLocation(sky,'tilt'),sign*pitch,sign*t);g.drawArrays(g.TRIANGLES,0,3);g.enable(g.DEPTH_TEST);g.useProgram(prog);
+ g.viewport(0,0,w,h);g.clear(g.DEPTH_BUFFER_BIT);g.disable(g.DEPTH_TEST);g.useProgram(sky);g.uniform2f(g.getUniformLocation(sky,'bankAxis'),-a*si(roll),co(roll));g.uniform3f(g.getUniformLocation(sky,'horizon'),x,y,z);g.uniform2f(g.getUniformLocation(sky,'tilt'),sign*pitch,sign*t);g.drawArrays(g.TRIANGLES,0,3);g.enable(g.DEPTH_TEST);g.useProgram(prog);
  const U=n=>g.getUniformLocation(prog,n);
  g.uniformMatrix4fv(U('model'),false,identity);g.uniform1i(U('mirror'),1);g.uniform1i(U('reflected'),refl);g.uniform1i(U('wet'),wet);g.uniform2f(U('screen'),cv.width,cv.height);
- g.uniform3f(U('eye'),x,y,refl?-3.34-z:z+1.68);g.uniform3f(U('front'),sy*cp,cy*cp,sign*sp);g.uniform3f(U('right'),cy,-sy,0);g.uniform3f(U('up'),-sy*sp,-cy*sp,sign*cp);g.uniform2f(U('lens'),1/t/a,1/t);
+ g.uniform3f(U('eye'),x,y,refl?-3.34-z:z+1.68);g.uniform3f(U('front'),sy*cp,cy*cp,sign*sp);const axes=pose(0,0,0,yaw,pitch,roll);
+ g.uniform3f(U('right'),axes[0],axes[1],sign*axes[2]);g.uniform3f(U('up'),axes[8],axes[9],sign*axes[10]);g.uniform2f(U('lens'),1/t/a,1/t);
  for(let [k,u,v,b,n] of batches){let dx=u-x,dy=v-y,d=Math.hypot(dx,dy),along=dx*sy+dy*cy;
- if(k&&((k>9999&&k<20000&&d>(refl?35:touch?60:82))||along< -43||Math.abs(dx*cy-dy*sy)>Math.max(0,along)*a*t+62+Math.abs(sp)*70))continue;
+ if(k&&((k>9999&&k<20000&&d>(refl?35:touch?60:82))|| (jet.mode!=='fly'&&(along< -43||Math.abs(dx*cy-dy*sy)>Math.max(0,along)*a*t+62+Math.abs(sp)*70))))continue;
  g.drawArrays(g.TRIANGLES,b,n)}
  objects(prog);
  dirty=false;
@@ -407,7 +410,7 @@ function film(t){
  if(t>=27)park()
 }
 function uiMode(mode){
- jet.mode=mode;clearInput();dirty=true;
+ jet.mode=mode;roll=0;document.body.classList.toggle('flying',mode==='fly');clearInput();dirty=true;
  document.body.classList.toggle('cinema',mode==='show');document.body.classList.toggle('aboard',seated());
  nav.disabled=mode==='show'||seated();$('takeoff').hidden=mode!=='seat';
  caption.hidden=mode!=='show';flightLabel()
@@ -420,8 +423,11 @@ function flightLabel(){
  if(action.textContent!==txt)action.textContent=txt;
  if(j==='park')$('status').textContent=dist<4.6?'靠近机头 · '+(touch?'点按登机':'按 E 登机'):'前往机头 · '+Math.ceil(dist)+' 米';
  if(j==='seat')$('status').textContent=touch?'已登机':'空格 起飞　·　E 下机';
- if(seated())$('readout').textContent=String(Math.round(yaw*180/PI%360+360)%360).padStart(3,"0")+"°　 /　 ALT "+Math.round(jet.xyz[2])+" m";
- if(j==='fly')$('status').textContent=(touch?'滑动转向':'鼠标转向　·　E 返航')+'　'+Math.round(jet.xyz[2])+' m'
+ if(j==='seat')$('readout').textContent=String(Math.round(yaw*180/PI%360+360)%360).padStart(3,"0")+"°　 /　 ALT "+Math.round(jet.xyz[2])+" m";
+ if(j==='fly'){
+  $('readout').textContent=Math.round(jet.actual*3.6)+' km/h  ·  '+Math.round(jet.xyz[2])+' m  ·  '+(roll<-.01?'左倾':roll>.01?'右倾':'坡度')+Math.round(Math.abs(roll)*180/PI)+'°';
+  $('status').textContent=touch?'摇杆调速和侧倾 · 滑动转向':'鼠标俯仰　 W/S 加减速　 A/D 侧倾　 E 返航'
+ }
 }
 function park(){
  Object.assign(jet,{gap:0,gear:1,lift:0,power:0});
@@ -433,18 +439,28 @@ function cockpit(){
 }
 function launch(){
  if(!live||jet.mode!=='seat')return;
- jet.air=0;yaw=PI;pitch=-.10;uiMode('fly')
+ jet.air=0;jet.speed=24;jet.actual=0;yaw=PI;pitch=0;uiMode('fly')
 }
 function piloting(dt){
  let j=jet;
  if(j.mode==='seat'){yaw=PI+clamp(yaw-PI,-1.23,1.23);pitch=clamp(pitch,-.48,.8);cockpit();return}
- j.air+=dt;let t=j.air;pitch-=.42*(ease((t-.55)/1.8)-ease((t-dt-.55)/1.8));
- pitch=clamp(pitch,-1.05,.63);yaw+=dt*((keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+strafe)*1.6;
- let [a,b,h]=j.xyz,v=dt*(running||keys.ShiftLeft?41:24)*ease((t-3)/2);
- a+=v*si(yaw);b+=v*co(yaw);h=t<3?.1+58*ease(t/3):clamp(h+v*si(pitch+.25),52,130);
+ j.air+=dt;
+ const t=j.air, cruise=ease((t-3)/1.3);
+ const throttle=clamp(Number(!!keys.KeyW)-Number(!!keys.KeyS)+forward,-1,1);
+ const bank=clamp(Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))+strafe,-1,1);
+ j.speed=clamp(j.speed+dt*throttle*17,8,64);
+ j.actual=j.speed*cruise;
+ roll=mix(roll,bank*PI/3*cruise,1-Math.exp(-5.4*dt));
+ if(Math.abs(roll)<.001)roll=0;
+ yaw+=dt*clamp(9.81*Math.tan(roll)/j.speed,-1.25,1.25);
+ pitch=clamp(pitch,-1.18,1.18);
+ let [a,b,h]=j.xyz;
+ const travel=j.actual*dt,ground=travel*co(pitch);
+ a+=ground*si(yaw);b+=ground*co(yaw);
+ h=t<3?.1+58*ease(t/3):clamp(h+travel*si(pitch),52,130);
  if(Math.abs(a)>166||Math.abs(b)>232){a=clamp(a,-166,166);b=clamp(b,-232,232);yaw=Math.atan2(-a,-b)}
  j.gear=1-ease(t/1.5);j.lift=1-ease((t-2)/1.4);j.power=ease((t-2)/1.6);
- plane(a,b,h,yaw,clamp(pitch+.07,-.92,.4)*ease((t-.55)/1.8));cockpit()
+ plane(a,b,h,yaw,pitch,roll);cockpit()
 }
 function interact(){
  if(!live||atlas.open)return;

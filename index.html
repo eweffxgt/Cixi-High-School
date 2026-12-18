@@ -566,10 +566,18 @@ async function load(){
   return mix(col,vec3(.76,.88,1.),squall.x*(.34*streak(p,9.)+.21*streak(p*1.73,12.)));
  }
  
- float rand2(vec2 a){vec3 p=fract(a.xyx*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+ // Adjacent cells must evaluate shared corners identically, even with fused math.
+ float rand2(highp ivec2 cell){
+  highp uvec2 p=uvec2(cell);
+  highp uint h=p.x*0x9e3779b1u+p.y*0x85ebca77u;
+  h=(h^(h>>16u))*0x7feb352du;
+  h=(h^(h>>15u))*0x846ca68bu;
+  return float((h^(h>>16u))>>8u)*(1.0/16777216.0);
+ }
  float cloud(vec2 q){
- vec2 a=floor(q),b=fract(q);b=b*b*(3.-2.*b);
- return mix(mix(rand2(a),rand2(a+vec2(1,0)),b.x),mix(rand2(a+vec2(0,1)),rand2(a+1.),b.x),b.y);}
+ highp ivec2 a=ivec2(floor(q));
+ vec2 b=fract(q);b=b*b*(3.-2.*b);
+ return mix(mix(rand2(a),rand2(a+ivec2(1,0)),b.x),mix(rand2(a+ivec2(0,1)),rand2(a+ivec2(1,1)),b.x),b.y);}
  void main(){float h=clamp(sin(tilt.x)+dot(q,bankAxis)*tilt.y*cos(tilt.x),0.,1.);vec3 rgb=mix(vec3(.85,.923,.974),vec3(.19,.52,.86),pow(h,.63));
  vec3 viewDir=normalize(rays*vec3(q,1.));
  float mu=max(0.,dot(viewDir,normalize(vec3(-.76,-.81,1.))));

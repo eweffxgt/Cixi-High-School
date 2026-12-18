@@ -284,7 +284,7 @@ void main(){
  vec3 v=eye-pos;float d=length(v);v/=d;
  vec3 c=tint.rgb/255.;float k=floor(tint.a+.5);
  if(reflected&&(pos.z<-.825||k==4.))discard;
- if(k>=24.&&k<=28.){
+ if(k>=24.&&k<=31.){
   vec3 N=normalize(creatureNormal);
   if(dot(N,v)<0.)N=-N;
   vec3 L=normalize(vec3(-.55,-.52,1.));
@@ -292,7 +292,28 @@ void main(){
   float lit=clamp(dot(N,L)*.54+.52,0.,1.);
   vec2 st=surfaceUV;
   float sheen=pow(max(0.,dot(N,normalize(L+v))),25.);
-  if(k==28.){
+  if(k==29.){
+   float a=st.x*6.2831853;
+   vec2 p=vec2(4.*sin(a),st.y*2.+4.*cos(a));
+   vec2 b=vec2(4.*cos(a),st.y*2.-4.*sin(a));
+   float mask=smoothstep(.15,.83,abs(sin(a)));
+   float grit=mix(noise2(p*21.),noise2(b*21.),mask);
+   float crust=mix(noise2(p*4.+noise2(p*9.)),noise2(b*4.+noise2(b*9.)),mask);
+   float groove=cos(6.2831853*st.y+.47*cos(16.*a+.45*sin(st.y*3.366))+.22*sin(5.*a+st.y*1.53));
+   float seam=smoothstep(.72,.99,-groove);
+   float crack=1.-smoothstep(.0,.062,abs(crust-.43));
+   c*=.64+.57*crust+.32*grit-.28*crack+.21*groove;
+   c*=.49+.72*lit;
+   c=mix(c,vec3(.11,.043,.029)+vec3(.64,.15,.014)*smoothstep(.45,.83,crust),seam*.91);
+   c+=vec3(.21,.14,.08)*(sheen+rim*rim);
+  }else if(k==31.){
+   float enamel=.96+.035*sin(56.5487*st.x+2.*st.y)+.045*noise2(st*vec2(64.,8.));
+   c*=enamel*(.37+.73*lit);
+   c+=vec3(.32,.26,.18)*sheen;
+  }else if(k==30.){
+   c*=.48+.65*lit+.14*noise2(st*90.);
+   c+=vec3(.43,.21,.16)*sheen*(1.-st.y);
+  }else if(k==28.){
    float longitude=st.x*6.2831853;
    vec2 skin=vec2(3.65*sin(longitude),st.y*14.+2.45*cos(longitude));
    vec2 altSkin=vec2(3.65*cos(longitude),st.y*14.-3.65*sin(longitude));
@@ -1022,30 +1043,6 @@ function makeRelics(){
  belt(lava,1.9,0,2,.014,64);belt(core,1.45,0,1.48,.01,64);
  for(let i=0;i<16;i++){let a=i*PI/8;tri(lava,ring(1.81,a-.04,.02),ring(1.81,a+.04,.02),ring(1.54,a,.02))}
  end('seal');
- belt(coal,1.95,-1,2.1,1);
- belt(lava,2.13,-.78,2.14,-.59);
- belt(scale,2.12,-.56,2.42,.09,16);belt(iron,2.42,.09,2.36,.41,16);belt(rock,2.36,.41,2.05,.77,16);
- for(let i=0;i<16;i++){
-  let a=i*PI/8;
-  thorn(i%2?scale:iron,a,2.36,.19,2.52,-.72,.185,.16);
-  if(i%2===0)thorn(bone,a,2.32,.19,2.97,-.48,.078,.2);
-  thorn(lava,a,2.43,.22,2.47,.43,.026,.025)
- }
- skinTemplate=new Float32Array(verts.splice(start*7));
- belt(iron,2.12,-1.25,2.83,.21,24);belt(scale,2.83,.21,2.73,.63,24);belt(gold,2.73,.63,2.45,.78,24);
- belt([120,19,12,0],2.45,.78,.42,-.8);belt(coal,.42,-.8,0,-.8);
- for(let j=0;j<3;j++){
-  let r=2.38-j*.54,z=.76-j*.42;
-  belt(j?flare:lava,r,z,r-.12,z-.04);
-  for(let i=0;i<32;i++)thorn(bone,(i+j*.5)*PI/16,r,z,r-.55,z+.44,.081,.103)
- }
- for(let i=0;i<12;i++){
-  let a=i*PI/6;
-  thorn(iron,a,2.67,.2,3.54,1.55,.222,.54);
-  thorn(bone,a,3.21,1.03,2.36,2.64,.124,.29);
-  thorn(lava,a,2.86,-.12,3.45,1.27,.041,.09)
- }
- end('maw');
  belt(rock,.8,-.52,1,0,6);belt(scale,1,0,.45,.72,6);belt(rock,.45,.72,0,.78,6);belt(rock,.8,-.52,0,-.59,6);end('stone');
  belt(coal,0,.02,3.92,.025);belt(rock,3.92,.025,4.85,.012);
  for(let i=0;i<22;i++){
@@ -1233,37 +1230,10 @@ function worm(){
 }
 function facing(p,v,s=1){return pose(...p,Math.atan2(-v[0],-v[1]),Math.acos(clamp(v[2],-1,1)),0,s,s,s)}
 function bodyPoint(w,i){return w.along(i*w.length/10).slice(0,3)}
-let skinVAO,skinBuffer,skinData,skinTemplate,skinCount,skinFrame;
 function renderWorm(put,program){
- const w=worm(),{head,dir,ang}=w;
- if(!skinVAO){
-  skinVAO=g.createVertexArray();g.bindVertexArray(skinVAO);
-  skinBuffer=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,skinBuffer);
-  skinData=new Float32Array(skinTemplate.length*24);g.bufferData(g.ARRAY_BUFFER,skinData.byteLength,g.DYNAMIC_DRAW);
-  for(let i=0;i<2;i++){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,i?4:3,g.FLOAT,false,28,i*12)}
- }
- g.bindVertexArray(skinVAO);
- if(skinFrame!==clockQ){
-  skinFrame=clockQ;let n=0,sx=si(ang),sy=co(ang);
-  // Bend every vertex along the same tangent instead of rotating intersecting rigid shells.
-  for(let j=0;j<24&&j*1.48<w.length+.3;j++){
-   let center=2.19+j*1.48,cache=new Map();
-   for(let i=0;i<skinTemplate.length;i+=7){
-    const l=skinTemplate[i+2],x=skinTemplate[i]/125,y=skinTemplate[i+1]/125;
-    if(!cache.has(l)){
-     let [a,b,h,q]=w.along(center-l/600);
-     cache.set(l,[a,b,h,co(q),si(q)])
-    }
-    const [a,b,h,c,s]=cache.get(l);
-    skinData[n++]=(a-sy*x-sx*c*y)*125;skinData[n++]=(b+sx*x-sy*c*y)*125;skinData[n++]=(h+s*y)*600;
-    for(let k=3;k<7;k++)skinData[n++]=skinTemplate[i+k]
-   }
-  }
-  skinCount=n/7;g.bindBuffer(g.ARRAY_BUFFER,skinBuffer);g.bufferSubData(g.ARRAY_BUFFER,0,skinData,0,n)
- }
- g.uniformMatrix4fv(g.getUniformLocation(program,'model'),false,identity);
- g.drawArrays(g.TRIANGLES,0,skinCount);g.bindVertexArray(beastVAO);
- put('maw',facing(head,dir));
+ const w=worm(),{head,dir}=w;
+ creatureMesh('carapace',identity,program,api=>wormSkin(api,w),true);
+ creatureMesh('jaws',facing(head,dir),program,wormJaws);
  if(fight.attack?.kind==='rock')put('stone',facing(add3(head,dir,1.7),dir,ease(fight.attack.time)))
 }
 function stormLevel(){
@@ -1425,7 +1395,7 @@ function seaForm(){
  const angle=sea.angle+(quest===9?.42*si(t*5):0),pitch=sea.tilt-.75*fall;
  const head=[...pool,z],m=pose(...head,angle,pitch);
  const at=(a,b,h)=>local(m,a,b,h).slice(12,15);
- return {head,m,at,angle,rise,fall,mouth:at(0,3.55,-.58)}
+ return {head,m,at,angle,rise,fall,mouth:at(0,3.4,-1.6)}
 }
 function startSea(death){
  $('notice').hidden=true;sea.time=0;sea.cam=[x,y,z,yaw,pitch,jet.eyeRoll];jet.eyeRoll=0;
@@ -1486,7 +1456,7 @@ function seaTick(dt,p){
   if(u.time>=1.28)f.attack=null
  }else{
   if(u.time>=.62){
-   const origin=form.at(0,4.63,-.58),v=delta3(p,origin);
+   const origin=form.at(0,4.3,-1.6),v=delta3(p,origin);
    const travel=.38+mag3(v)/39,velocity=v.map(n=>n/travel);
    velocity[2]+=1.2*travel;
    f.shots.push({kind:'water',p:origin,v:velocity,life:travel+.85,age:0});
@@ -1542,7 +1512,7 @@ function renderSea(put,program){
  }
  if(program!==prog)return;
  let u=fight.attack;
- if(u?.kind==='water')waterBall(put,at(0,4.63,-.58),.08+.78*ease(u.time/.62));
+ if(u?.kind==='water')waterBall(put,at(0,4.3,-1.6),.08+.78*ease(u.time/.62));
  for(let i=0;i<3;i++){
   let r=3+11*((clockQ*.32+i/3)%1);put('foam',pose(...pool,-.72+.012*i,clockQ*.1,0,0,r,r,1))
  }
@@ -1868,23 +1838,70 @@ function dragonMotion({tube,grid},open){
  for(let s of [-1,1])tube([[...end,.16],[end[0]+s*.4,end[1]-.55,end[2],.2,.09],[end[0],end[1]-1.8,end[2]+.17,.003,.003]],ridge,12,8)
 }
 function seaHull({grid,oval,tube}){
- // Broad soft mantle with shallow skin folds and a pair of orbital ridges.
- const profile=[[.02,-5.7],[2.5,-4.4],[3.77,-2.36],[3.64,-.56],[3.7,.45],[3.57,1.54],[3.35,2.73],[2.86,3.82],[2.04,4.59],[1.14,4.94],[.005,5.07]];
- grid(84,62,(u,v)=>{
-  let [r,z]=curveV(profile,v),a=u*2*PI;
-  r*=1+.017*co(7*a+v*3)+.008*si(a*13-v*6);
-  return [r*si(a),r*co(a)-1.04*ease((v-.49)*2),z]
- },[121,68,72,28]);
- for(let s of [-1,1]){
-  oval([s*1.68,2.93,.62],[1.14,.91,.92],[106,63,69,28],s*.34,32);
-  tube([[s*.64,3.58,.85,.065],[s*1.43,3.69,1.11,.22],[s*2.08,3.37,1.28,.25],[s*2.9,2.35,.95,.095],[s*3.35,1.02,.37,.004]],[139,77,69,28],18,28);
-  oval([s*1.73,3.63,.65],[.63,.29,.45],[42,22,36,25],s*.2,24);
-  oval([s*1.73,3.84,.65],[.47,.19,.272],[255,164,43,20],s*.2,24)
+ // Pear-shaped mantle sweeps back from a narrow collar, then flares at the arm web.
+ const profile=[[.01,-5.7,0],[2.67,-4.35,0],[3.57,-3.15,0],[3.42,-2.16,.06],[3.22,-1.47,.12],[3.12,-.78,.16],[3.06,-.12,.13],[3.04,.45,.04],[2.86,1.13,-.22],[2.66,1.62,-.65],[3.12,2.4,-1.25],[3.36,3.55,-1.88],[3.02,4.7,-2.36],[2.16,5.51,-2.61],[1.08,5.96,-2.75],[.004,6.1,-2.78]];
+ function surface(u,v){
+  let [r,z,y]=curveV(profile,v),a=2*PI*u;
+  r*=1+.012*co(8*a+v*3)+.038*co(8*a)*ease((.32-v)*4);
+  const x=r*si(a),d=co(a)>0?Math.hypot(x/.86,(z+1.6)/.78):10;
+  return [x,y+r*co(a)-1.54*(1-ease((d-.43)/.61)),z,d]
  }
- oval([0,3.42,-.75],[1.22,.56,1.11],[85,46,57,28],0,32);
- oval([0,3.83,-.76],[.81,.32,.77],[27,14,25,25],0,28);
- tube([[0,3.76,-.28,.69,.34],[0,4.14,-.38,.47,.23],[0,4.33,-.91,.005,.005]],[70,48,38,26],20,18,[1,0,0]);
- tube([[0,3.78,-1.26,.59,.22],[0,4.07,-1.18,.41,.19],[0,4.22,-.95,.002,.002]],[124,83,56,26],20,16,[1,0,0])
+ grid(160,105,(u,v)=>surface(u,v).slice(0,3),(u,v)=>{
+  const t=ease((surface(u,v)[3]-.54)/.49);
+  return [8+113*t,3+65*t,8+64*t,28]
+ });
+ for(let s of [-1,1]){
+  oval([s*2.19,1.73,.32],[1.13,1.13,1.04],[111,62,70,28],s*.21,36);
+  tube([[s*1.36,2.73,.54,.04],[s*2.1,2.72,.8,.21],[s*2.71,2.33,.95,.23],[s*3.13,1.73,.7,.14],[s*3.09,1,.25,.02]],[136,77,71,28],16,25);
+  oval([s*2.39,2.51,.37],[.61,.39,.45],[43,23,34,25],s*.16,28);
+  oval([s*2.46,2.78,.38],[.43,.21,.25],[255,164,43,20],s*.16,28)
+ }
+ tube([[0,1.77,-1.14,.55,.3],[0,2.18,-1.29,.38,.2],[0,2.53,-1.68,.005,.005]],[69,43,32,26],20,16,[0,0,1]);
+ tube([[0,1.81,-2.06,.5,.2],[0,2.12,-1.95,.31,.16],[0,2.36,-1.77,.002,.002]],[115,73,53,26],20,16,[0,0,1])
+}
+function wormSkin({grid},w){
+ const sx=si(w.ang),sy=co(w.ang);
+ let center;
+ grid(80,224,(u,v)=>{
+  const d=1.02+v*28;
+  if(!u)center=w.along(d);
+  const [a,b,h,q]=center,t=2*PI*u,flute=co(16*t+.45*si(d*2.2));
+  const f=2*PI*d/1.53+.47*flute+.22*si(5*t+d);
+  const r=2.21+.18*co(f)+.07*si(2*f)+.063*flute+.03*si(9*t+d*5);
+  const x=r*co(t),y=r*si(t);
+  return [a-sy*x-sx*co(q)*y,b+sx*x-sy*co(q)*y,h+si(q)*y,u,d/1.53]
+ },[135,75,44,29])
+}
+function wormJaws({grid,tube}){
+ const polar=(a,r,z,w)=>[r*co(a),r*si(a),z,w];
+ const shell=[[2.05,-1.55],[2.45,-1.15],[2.68,-.6],[2.91,.12],[2.76,.61],[2.49,.79]];
+ grid(112,35,(u,v)=>{
+  const a=u*2*PI,[r,z]=curveV(shell,v);
+  return [...polar(a,r+.086*co(12*a),z).slice(0,3),u,1-v]
+ },[153,81,44,29]);
+ // A recessed, pleated throat. Teeth share the same root profile as the gum ridges.
+ const lining=[[2.5,.79],[2.27,.68],[1.82,.4],[1.38,.08],[.98,-.25],[.53,-.68],[.23,-1.32],[.001,-1.53]];
+ grid(144,70,(u,v)=>{
+  const a=u*PI*2,[r,z]=curveV(lining,v);
+  return polar(a,r*(1+.018*si(24*a+v*5)),z+(.046*co(30*a)+.074*co(v*14*PI))*(1-v)).slice(0,3)
+ },(u,v)=>[12+157*(1-v)**1.85,4+43*(1-v)**2,9+36*(1-v)**2,30]);
+ function fang(a,r,z,w,l,lean){
+  const twist=(.09*si(13*a+r)+.048*co(23*a))*Math.min(1,r*.61);
+  tube([polar(a,r,z-.14,w*.84),polar(a,r,z+.045,w),polar(a+twist*.42,r-l*.18,z+lean*.61,w*.74),polar(a+twist,r-l*.63,z+lean,w*.34),polar(a+twist,r-l,z+lean*.69,.002)],
+   (u,v)=>{let t=ease(v*1.55);return [88+141*t,35+162*t,21+122*t,31]},12,13,[0,0,1])
+ }
+ for(let j=0;j<5;j++){
+  const [r,z]=lining[j],n=[34,30,26,21,16][j];
+  for(let i=0;i<n;i++){
+   const a=2*PI*(i+j*.47+.105*si(i*5+j))/n,k=(1-.119*j)*(1+.21*si(i*8.15+j)+(i%3===0?.19:0));
+   fang(a,r-.085,z-.015,.157*(1-.09*j),.65*k,.63*k)
+  }
+ }
+ for(let i=0;i<12;i++){
+  const a=i*PI/6,l=1+.13*si(i*2.6);
+  tube([polar(a,2.27,-1.12,.31),polar(a,2.69,-.29,.54),polar(a,2.9,.45,.49),polar(a,2.98,1.03,.31)], [99,51,34,29],20,18);
+  fang(a,2.98,.96,.315,1.25*l,1.43*l)
+ }
 }
 function seaArms({tube},form){
  for(let i=0;i<8;i++){

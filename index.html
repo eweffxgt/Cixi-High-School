@@ -96,7 +96,7 @@ dialog{background:#f8f6ef;color:#143d34;padding:20px;border:0;border-radius:22px
  @media(min-width:740px){.touch #boss{top:max(10px,env(safe-area-inset-top));width:36vw}}
  @media(max-width:530px){#questBtn{bottom:34%}#boss{width:85vw}}
  #weapons{display:none}
- #questBtn.blue{background:#064d8bea;border-color:#76edff}
+ #questBtn.green{background:#096045;border-color:#95ffc9} #questBtn.blue{background:#064d8bea;border-color:#76edff}
  #missile:disabled{opacity:.65}
  .summoning :is(#weapons,#pitchKeys,#readout,#takeoff){display:none!important}
  .touch.live.flying #weapons{display:flex;position:fixed;right:calc(var(--r) + 94px);bottom:calc(var(--b) + 35px);gap:7px;flex-direction:column}
@@ -249,7 +249,20 @@ void main(){
 }`;
 const F=`#version 300 es
 precision highp float;in vec3 pos,uv;in vec4 tint;uniform vec3 eye;uniform highp sampler2DShadow sm,skyA,skyB,skyC;uniform sampler2D mirror,leaves;uniform vec2 screen;uniform bool reflected,wet;
-out vec4 outc;uniform float dust;
+out vec4 outc;uniform float dust;uniform vec3 squall;
+ float streak(vec2 uv,float speed){
+  vec2 p=vec2(uv.x+uv.y*.19,uv.y)/vec2(16.,82.);
+  p.y+=squall.y*speed;
+  p.y+=fract(sin(floor(p.x)*31.71)*536.2);
+  vec2 cell=floor(p);
+  float seed=fract(sin(dot(mod(cell,1000.),vec2(71.37,36.73)))*4622.93);
+  return step(.67,seed)*(1.-smoothstep(.0,.062,abs(fract(p.x)-seed*.86)))*(1.-smoothstep(.0,.22,abs(fract(p.y)-.5)));
+ }
+ vec3 rainVeil(vec3 col){
+  vec2 p=gl_FragCoord.xy;
+  return mix(col,vec3(.76,.88,1.),squall.x*(.34*streak(p,9.)+.21*streak(p*1.73,12.)));
+ }
+ 
 float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float noise2(vec2 q){
  vec2 a=floor(q),b=fract(q);b=b*b*(3.-2.*b);
@@ -362,7 +375,13 @@ void main(){
  c=min(c,vec3(.77))+.23*(1.-exp(-bright/.23));
  c=mix(c,vec3(.81,.876,.93)+vec3(.12,.075,.026)*pow(max(0.,dot(-v,sun)),6.),1.-exp(-d*.00048-d*d*.000005));
  if(dust>0.)c=mix(c*mix(vec3(1.),vec3(1.09,.87,.66),dust),vec3(.9,.65,.38),dust*(1.-exp(-d*.0054)));
- if(k==20.)c=tint.rgb/225.;outc=vec4(c,1.);
+ if(squall.x>0.){
+  vec3 cool=c*vec3(.57,.72,.86)+vec3(.019,.043,.066)+vec3(.12,.18,.23)*squall.z;
+  c=mix(c,mix(cool,vec3(.39,.49,.56),1.-exp(-d*.006)),squall.x);
+ }
+ if(k==20.)c=tint.rgb/225.;
+ if(squall.x>0.&&!reflected&&d>2.)c=rainVeil(c);
+ outc=vec4(c,1.);
 }`;
 function program(v,f){let p=g.createProgram();for(let [type,src] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){let s=g.createShader(type);g.shaderSource(s,src);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));return p}
 let prog,sky,shadow,tex,vao,batches=[],x,y,z,yaw,pitch,live=false,keys={},last=0,dirty=true,started=false;
@@ -432,7 +451,20 @@ async function load(){
  for(const p of [shadow,prog]){g.useProgram(p);g.uniform1i(g.getUniformLocation(p,'leaves'),2)}
  sky=program(`#version 300 es
  out vec2 q;void main(){q=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(q,1.,1.);}`,`#version 300 es
- precision highp float;in vec2 q;out vec4 c;uniform vec2 tilt,bankAxis;uniform vec3 horizon;uniform mat3 rays;uniform float dust,wind;
+ precision highp float;in vec2 q;out vec4 c;uniform vec2 tilt,bankAxis;uniform vec3 horizon;uniform mat3 rays;uniform float dust,wind;uniform vec3 squall;
+ float streak(vec2 uv,float speed){
+  vec2 p=vec2(uv.x+uv.y*.19,uv.y)/vec2(16.,82.);
+  p.y+=squall.y*speed;
+  p.y+=fract(sin(floor(p.x)*31.71)*536.2);
+  vec2 cell=floor(p);
+  float seed=fract(sin(dot(mod(cell,1000.),vec2(71.37,36.73)))*4622.93);
+  return step(.67,seed)*(1.-smoothstep(.0,.062,abs(fract(p.x)-seed*.86)))*(1.-smoothstep(.0,.22,abs(fract(p.y)-.5)));
+ }
+ vec3 rainVeil(vec3 col){
+  vec2 p=gl_FragCoord.xy;
+  return mix(col,vec3(.76,.88,1.),squall.x*(.34*streak(p,9.)+.21*streak(p*1.73,12.)));
+ }
+ 
  float rand2(vec2 a){vec3 p=fract(a.xyx*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
  float cloud(vec2 q){
  vec2 a=floor(q),b=fract(q);b=b*b*(3.-2.*b);
@@ -462,6 +494,14 @@ async function load(){
   vec3 ochre=mix(vec3(.91,.67,.40),vec3(.39,.21,.115),pow(alt,.68));
   ochre+=(veil-.5)*vec3(.46,.35,.25)+vec3(.35,.25,.13)*pow(mu,12.)+vec3(.55,.45,.27)*smoothstep(.9988,.9998,mu);
   rgb=mix(rgb,ochre,dust);
+ }
+ if(squall.x>0.){
+  vec2 v=viewDir.xy/(alt+.24)*2.1+vec2(wind*.095,wind*.024);
+  float f=.52*cloud(v)+.27*cloud(v*2.35)+.14*cloud(v*5.3)+.07*cloud(v*12.7);
+  vec3 overcast=mix(vec3(.39,.5,.56),vec3(.045,.085,.155),smoothstep(.17,.79,f+alt*.24));
+  overcast+=vec3(.19,.28,.35)*squall.z*(1.4-f);
+  overcast=mix(overcast,vec3(.43,.54,.59),.65*(1.-smoothstep(.0,.18,alt)));
+  rgb=rainVeil(mix(rgb,overcast,squall.x));
  }
  c=vec4(rgb,1.);}`);
  tex=g.createTexture();g.bindTexture(g.TEXTURE_2D,tex);g.texStorage2D(g.TEXTURE_2D,1,g.DEPTH_COMPONENT24,shadowRes,shadowRes);
@@ -513,11 +553,11 @@ function pass(refl,w,h,wet){const roll=jet.mode==='fly'?jet.eyeRoll:0;
  let sign=refl?-1:1;
 
  let a=cv.width/cv.height,t=touch?Math.min(1.05,.63/Math.sqrt(Math.min(1,a))):.63,sy=Math.sin(yaw),cy=Math.cos(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
- g.viewport(0,0,w,h);g.clear(g.DEPTH_BUFFER_BIT);g.disable(g.DEPTH_TEST);g.useProgram(sky);g.uniform1f(g.getUniformLocation(sky,'dust'),stormLevel());g.uniform1f(g.getUniformLocation(sky,'wind'),clockQ);
+ g.viewport(0,0,w,h);g.clear(g.DEPTH_BUFFER_BIT);g.disable(g.DEPTH_TEST);g.useProgram(sky);const weather=seaWeather();g.uniform3fv(g.getUniformLocation(sky,'squall'),weather);g.uniform1f(g.getUniformLocation(sky,'dust'),stormLevel());g.uniform1f(g.getUniformLocation(sky,'wind'),clockQ);
  const basis=pose(0,0,0,yaw,pitch,roll);
  g.uniformMatrix3fv(g.getUniformLocation(sky,'rays'),false,[basis[0]*t*a,basis[1]*t*a,sign*basis[2]*t*a,basis[8]*t,basis[9]*t,sign*basis[10]*t,sy*cp,cy*cp,sign*sp]);g.uniform2f(g.getUniformLocation(sky,'bankAxis'),-a*si(roll),co(roll));g.uniform3f(g.getUniformLocation(sky,'horizon'),x,y,z);g.uniform2f(g.getUniformLocation(sky,'tilt'),sign*pitch,sign*t);g.drawArrays(g.TRIANGLES,0,3);g.enable(g.DEPTH_TEST);g.useProgram(prog);
  const U=n=>g.getUniformLocation(prog,n);
- g.uniform1f(U('dust'),stormLevel());g.uniformMatrix4fv(U('model'),false,identity);g.uniform1i(U('mirror'),1);g.uniform1i(U('reflected'),refl);g.uniform1i(U('wet'),wet);g.uniform2f(U('screen'),cv.width,cv.height);
+ g.uniform3fv(U('squall'),weather);g.uniform1f(U('dust'),stormLevel());g.uniformMatrix4fv(U('model'),false,identity);g.uniform1i(U('mirror'),1);g.uniform1i(U('reflected'),refl);g.uniform1i(U('wet'),wet);g.uniform2f(U('screen'),cv.width,cv.height);
  g.uniform3f(U('eye'),x,y,refl?-3.34-z:z+1.68);g.uniform3f(U('front'),sy*cp,cy*cp,sign*sp);const axes=pose(0,0,0,yaw,pitch,roll);
  g.uniform3f(U('right'),axes[0],axes[1],sign*axes[2]);g.uniform3f(U('up'),axes[8],axes[9],sign*axes[10]);g.uniform2f(U('lens'),1/t/a,1/t);
  for(let [k,u,v,b,n] of batches){let dx=u-x,dy=v-y,d=Math.hypot(dx,dy),along=dx*sy+dy*cy;
@@ -529,7 +569,7 @@ function pass(refl,w,h,wet){const roll=jet.mode==='fly'?jet.eyeRoll:0;
 function resize(){let r=touch?Math.min(devicePixelRatio,1.6,1100/Math.max(innerWidth,innerHeight)):Math.min(devicePixelRatio,1.3,1600/innerWidth);cv.width=innerWidth*r;cv.height=innerHeight*r;dirty=true}
 onresize=resize;resize();
 function nearest(){let m=1e6,j=0;sites.forEach(([,a,b],i)=>{let d=Math.hypot(x-X(a),y-Y(b));if(d<m){m=d;j=i}});return j}
-function jump(i){let [n,a,b,d]=sites[i];x=X(a);y=Y(b);yaw=d*Math.PI/180;pitch=i===0?.092:i===6?-.15:.034;z=Math.max(-4,floorAt(x,y));dirty=true;label(i)}
+function jump(i){let [n,a,b,d]=sites[i];if(i===6&&[6,10].includes(quest)){a=303;b=404;d=-56.31}x=X(a);y=Y(b);yaw=d*Math.PI/180;pitch=i===0?.092:i===6?-.15:.034;z=Math.max(-4,floorAt(x,y));dirty=true;label(i)}
 function label(i){$('place').textContent=sites[i][0];document.querySelector('small').textContent='午后晴光　 /　 CIXI HIGH SCHOOL　 /　'+String(i+1).padStart(2,'0')}
 function step(a,b){if(quest===3&&Math.hypot(a-midfield[0],b-midfield[1])<4||Math.hypot(a-shrine[0],b-shrine[1])<.77)return;if(jet.mode==="park"&&((Math.abs(a-CX)<1.9&&Math.abs(b-LY)<6.4)||(Math.abs(a-CX)<6.2&&b>LY-.6&&b<LY+4.72)))return;
  let h=floorAt(a,b);if(h< -5||h-z>.49||z-h>.85||h<-.48&&h> -1.15&&Math.abs(h+.83)<.04)return;
@@ -556,7 +596,7 @@ if(touch){
  }
  stick.onpointerdown=e=>{if(!live||moveId!==null)return;stick.setPointerCapture(e.pointerId);moveId=e.pointerId;steer(e)};
  stick.onpointermove=steer;
- cv.onpointerdown=e=>{if(quest===2||quest===4||jet.mode==="show"||!live||lookId!==null)return;cv.setPointerCapture(e.pointerId);lookId=e.pointerId;lx=e.clientX;ly=e.clientY};
+ cv.onpointerdown=e=>{if(quest===2||quest===4||quest===7||quest===9||jet.mode==="show"||!live||lookId!==null)return;cv.setPointerCapture(e.pointerId);lookId=e.pointerId;lx=e.clientX;ly=e.clientY};
  cv.onpointermove=e=>{if(!live||e.pointerId!==lookId)return;
   let gain=2.5/Math.min(innerWidth,innerHeight);
   look((e.clientX-lx)*gain,(ly-e.clientY)*gain);lx=e.clientX;ly=e.clientY;dirty=true
@@ -592,7 +632,7 @@ function parts(){
   if(q>.25)matrices[d<0?8:9]=pose(CX+d*q,CY)
  }
  matrices[12]=matrices[0];matrices[13]=matrices[1];
- if(!m)return;
+ if(!m||quest===9)return;
  if(q>.01){
   matrices[7]=pose(CX,CY,0,0,0,0,1,1,1);
   matrices[6]=pose(CX,CY,j.deck)
@@ -725,7 +765,7 @@ function flightStep(dt){
  plane(a,b,h,heading,j.nose,roll)
 }
 function interact(){
- if(!live||atlas.open||quest===2||quest===4)return;
+ if(!live||atlas.open||quest===2||quest===4||quest===7||quest===9)return;
  let mode=jet.mode;
  if(mode==='show'||mode==='seat'||mode==='fly'){park();return}
  if(mode==='park'&&distanceToJet()<4.6){uiMode('seat');yaw=PI;pitch=-.1;cockpit();return}
@@ -927,6 +967,7 @@ function makeRelics(){
  belt(bone,.18,-1,.18,.64,10);belt(flare,.18,.64,0,1.24,10);belt(lava,0,-1.4,.18,-1,10);
  for(let i=0;i<4;i++)thorn(iron,i*PI/2,.17,-.55,.5,-1.06,.24,.055);
  end('missile');
+ seaMeshes(belt,thorn,end,tri);
  beastVAO=g.createVertexArray();g.bindVertexArray(beastVAO);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());
  g.bufferData(g.ARRAY_BUFFER,new Float32Array(verts),g.STATIC_DRAW);
  for(let i=0;i<2;i++){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,i?4:3,g.FLOAT,false,28,i*12)}
@@ -938,6 +979,7 @@ function relics(program){
  g.bindVertexArray(beastVAO);
  function put(name,m){g.uniformMatrix4fv(loc,false,m);g.drawArrays(g.TRIANGLES,...models[name])}
  if(program===prog)renderShots(put);
+ if(quest>=6)renderSea(put,program);
  put('plinth',pose(...shrine,.514));
  if(!quest){
   put('orb',pose(...shrine,1.86+.075*si(clockQ*2),clockQ,.26));
@@ -973,11 +1015,14 @@ function relics(program){
 const questBtn=$('questBtn'),questText=$('questText');
 function rangeQ(target){return Math.hypot(x-target[0],y-target[1])}
 function available(){
+ if(quest===6||quest===10)return live&&!atlas.open&&!seated()&&jet.mode!=='show'&&Math.abs(z-.23)<.7&&rangeQ(lotusHut)<2.45;
  return live&&!atlas.open&&!seated()&&jet.mode!=='show'&&(quest<2||quest===5)&&Math.abs(z)<1.2&&rangeQ(quest?midfield:shrine)<(quest?2.05:2.55)
 }
 function useOrb(){
  if(!available())return;
  clearInput();dirty=true;
+ if(quest===6){startSea(false);questDisplay();return}
+ if(quest===10){quest=11;shadowState='';questDisplay();return}
  if(quest===5){quest=6;shadowState='';questDisplay();return}
  if(!quest){quest=1;shadowState='';questDisplay();return}
  quest=2;burst=0;nav.disabled=true;document.body.classList.add('summoning');questDisplay()
@@ -986,11 +1031,14 @@ questBtn.onclick=useOrb;
 function questDisplay(){
  const busy=jet.mode==='show'||seated(),near=available();
  questBtn.hidden=!near;
- questBtn.textContent=(touch?'':'F　')+(quest===5?'拾取蓝色宝珠':quest?'召唤大地怪物':'拾取红色宝珠');
+ questBtn.textContent=(touch?'':'F　')+(quest===6?'召唤海洋怪物':quest===10?'拾取绿色宝珠':quest===5?'拾取蓝色宝珠':quest?'召唤大地怪物':'拾取红色宝珠');
  questText.hidden=busy||quest===3||(quest===2&&burst>2.4);
  questText.textContent=quest===0?'寻找红色宝珠 · 教学楼间亭子':quest===1?'◆ 已持有红色宝珠 · 足球场中心 '+Math.round(rangeQ(midfield))+' m':burst<1.6?'地面正在开裂…':'裂地巨蠕 · 破土';
  const bar=$('boss'),f=fight;
- bar.hidden=quest!==3||jet.mode==='show'||(!seated()&&rangeQ(midfield)>155);
+ const ocean=quest>=7;
+ bar.firstChild.nodeValue=ocean?'深海巨妖':'裂地巨蠕';
+ bar.querySelector('progress').setAttribute('aria-label',ocean?'海洋怪物生命值':'大地怪物生命值');
+ bar.hidden=!livingBoss()||jet.mode==='show'||(!seated()&&rangeQ(ocean?pool:midfield)>155);
  bar.querySelector('progress').value=f.hp;
  bar.querySelector('span').textContent=f.hp.toLocaleString('en-US')+' / 10,000';
  bar.classList.toggle('wounded',f.flash>0);
@@ -1000,12 +1048,24 @@ function questDisplay(){
  }
  if(quest===4){questText.hidden=false;questText.textContent='裂地巨蠕已被击败'}
  if(quest===5){questText.hidden=jet.mode==='show';questText.textContent='蓝色宝珠 · 足球场中心 '+Math.round(rangeQ(midfield))+' m'}
- if(quest===6){questText.hidden=busy;questText.textContent='◆ 已获得蓝色宝珠'}
- questBtn.classList.toggle('blue',quest===5)
+ if(quest===6||quest===10){
+  questText.hidden=jet.mode==='show';
+  questText.textContent=(quest===6?'◆ 已持有蓝色宝珠':'绿色宝珠已掉落')+' · 荷花池亭子 '+Math.round(rangeQ(lotusHut))+' m'
+ }
+ if(quest===7||quest===9){questText.hidden=sea.time>2.7;questText.textContent=quest===7?'深海巨妖 · 破浪':'深海巨妖已被击败'}
+ if(quest===8){
+  questText.hidden=!f.attack||jet.mode==='show';
+  questText.textContent=f.attack?.kind==='arm'?'触手拍击 · 迅速离开':'冰冻激光 · 向两侧躲避'
+ }
+ if(quest===11){questText.hidden=busy;questText.textContent='◆ 已获得绿色宝珠'}
+ questBtn.classList.toggle('green',quest===10);
+ questBtn.classList.toggle('blue',quest===5||quest===6)
 }
 function encounter(dt,stepTime){
  combat(stepTime);
  clockQ+=dt;
+ if(quest===7||quest===9)seaFilm(dt);
+ if(quest===10&&rangeQ(lotusHut)<65)dirty=true;
  if(quest===4)collapse(dt);
  if(quest===2){
   burst+=dt;
@@ -1120,9 +1180,9 @@ function collapse(dt){
  }
 }
 function shoot(kind){
- if(!live||quest===4||jet.mode!=='fly'||fight[kind]>0)return;
+ if(!live||quest===4||quest===9||jet.mode!=='fly'||fight[kind]>0)return;
  let rocket=kind==='rocket',m=jet.m;
- if(rocket&&quest!==3)return;
+ if(rocket&&!livingBoss())return;
  fight[kind]=rocket?1:.09;
  let p=local(m,rocket?2.45:0,rocket?2:7.6,rocket?1.25:2.52).slice(12,15);
  fight.shots.push({kind,p,v:m.slice(4,7),life:rocket?8:2,speed:rocket?106:260});
@@ -1154,7 +1214,7 @@ function hitPlayer(reason){
 function hurtBoss(n,p){
  let f=fight;f.hp=Math.max(0,f.hp-n);f.flash=.23;
  for(let i=0;i<(f.hp?10:65);i++)f.shots.push({kind:'ember',p,v:[si(i*5),co(i*5),si(i*1.3)+.45],speed:8,life:.25+.45*si(i)**2});
- if(!f.hp)defeat()
+ if(!f.hp){if(quest===8)startSea(true);else defeat()}
 }
 function combat(dt){
  let f=fight,fly=jet.mode==='fly';
@@ -1162,7 +1222,8 @@ function combat(dt){
  for(let k of ['gun','flash'])if(f[k]>0){f[k]=Math.max(0,f[k]-dt);dirty=true}
  if(fly&&keys.KeyQ)shoot('gun');
  if(quest===3){attackTick(dt,playerPoint());dirty=true}
- let shape=quest===3?worm():null,target=shape?.head;
+ if(quest===8){seaTick(dt,playerPoint());dirty=true}
+ let shape=quest===3?worm():quest===8?seaForm():null,target=shape?.head;
  for(let s of f.shots.slice()){
   let {kind,p}=s;
   dirty=true;s.life-=dt;
@@ -1181,7 +1242,11 @@ function combat(dt){
    }
    s.p=add3(p,s.v,s.speed*dt);
    if(kind!=='ember'&&blockedShot(p,s.p)){s.life=0;continue}
-   if(target&&quest===3&&kind!=='ember'){
+   if(target&&quest===8&&kind!=='ember'){
+    let hit=nearLine(p,s.p,target,3.8)||nearLine(p,s.p,shape.at(0,0,3),2.6)||nearLine(p,s.p,shape.at(0,0,-3),3.05);
+    for(let i=0;i<8&&!hit;i++)hit=armPoints(shape,i).some((q,j)=>nearLine(p,s.p,q,1.31-j*.04));
+    if(hit){hurtBoss(kind==='rocket'?2000:125,s.p);s.life=0}
+   }else if(target&&quest===3&&kind!=='ember'){
     for(let i=0;i<=10;i++)if(nearLine(p,s.p,bodyPoint(shape,i),i?2.45:3.3)){
      hurtBoss(kind==='rocket'?2000:125,bodyPoint(shape,i));s.life=0;break
     }
@@ -1190,13 +1255,13 @@ function combat(dt){
   if(s.p[2]<0)s.life=0
  }
  f.shots=f.shots.filter(s=>s.life>0);
- if(fly&&!touch&&target&&quest===3){
+ if(fly&&!touch&&target&&livingBoss()){
   let angle=Math.atan2(target[0]-x,target[1]-y)-jet.heading;
   let bearing=Math.round(Math.atan2(si(angle),co(angle))*180/PI);
-  $('status').textContent='Q 机枪 · T 导弹 '+(f.rocket?'已用 · 重新召唤补充':'就绪')+'　｜　巨虫 '+Math.round(mag3(delta3(target,playerPoint())))+'m '+(Math.abs(bearing)<2?'正前方':(bearing>0?'右':'左')+Math.abs(bearing)+'°')
+  $('status').textContent='Q 机枪 · T 导弹 '+(f.rocket?'已用 · 重新召唤补充':'就绪')+'　｜　'+(quest===8?'海怪 ':'巨虫 ')+Math.round(mag3(delta3(target,playerPoint())))+'m '+(Math.abs(bearing)<2?'正前方':(bearing>0?'右':'左')+Math.abs(bearing)+'°')
  }
- if(fly)$('missile').disabled=quest!==3||!!f.rocket;
- if(fly)$('missile').textContent=quest!==3?'无目标':f.rocket>0?'已用':'导弹';
+ if(fly)$('missile').disabled=!livingBoss()||!!f.rocket;
+ if(fly)$('missile').textContent=!livingBoss()?'无目标':f.rocket>0?'已用':'导弹';
 }
 function renderShots(put){
  for(let s of fight.shots){
@@ -1235,9 +1300,189 @@ function blockedShot(a,b){
  return false
 }
 
+const lotusHut=[X(297),Y(400)],pool=[X(332),Y(393)],sea={time:0,angle:0,tilt:0,side:1};
+const livingBoss=()=>quest===3||quest===8;
+function seaForm(){
+ const t=sea.time,rise=quest===7?ease((t-.85)/3.35):1,fall=quest===9?ease((t-.95)/3.15):0;
+ const z=5.45+.32*si(clockQ*1.9)-15*(1-rise+fall)+(quest===9?1.35*si(4*t)*(1-fall):0);
+ const angle=sea.angle+(quest===9?.42*si(t*5):0),pitch=sea.tilt-.75*fall;
+ const head=[...pool,z],m=pose(...head,angle,pitch);
+ const at=(a,b,h)=>local(m,a,b,h).slice(12,15);
+ return {head,m,at,angle,rise,fall,mouth:at(0,3.55,-.58)}
+}
+function startSea(death){
+ $('notice').hidden=true;sea.time=0;sea.cam=[x,y,z,yaw,pitch,jet.eyeRoll];jet.eyeRoll=0;
+ if(!death){sea.angle=Math.atan2(x-pool[0],y-pool[1]);sea.tilt=-.16;fight.hp=10000}
+ quest=death?9:7;fight.attack=null;fight.shots=[];nav.disabled=true;
+ document.body.classList.add('summoning');clearInput();dirty=true;shadowState=''
+}
+function seaFilm(dt){
+ let t=sea.time+=dt,dead=quest===9,k=ease(t/(dead?4.8:6)),[a,b]=pool;
+ let angle=-1.82+(dead?1:-1)*(.46-k*.92),dist=(dead?24:27-5*k)*(cv.height>cv.width?1.32:1);
+ view(a+si(angle)*dist,b+co(angle)*dist,dead?14+4*k:15-5*k,a,b,dead?5-5*k:5*ease(t/3.5));
+ if(t>=(dead?4.8:6)){
+  [x,y,z,yaw,pitch,jet.eyeRoll]=sea.cam;quest=dead?10:8;
+  if(!dead){yaw=Math.atan2(a-x,b-y);pitch=.16;fight.delay=3}
+  nav.disabled=seated();clearInput();shadowState='';document.body.classList.remove('summoning')
+ }
+}
+function armPoints(form,i){
+ const u=fight.attack,active=u?.kind==='arm'&&i===u.index;
+ let angle=form.angle+(i+.5)*PI/4,phase=clockQ*1.7+i*2.35;
+ const points=[],high=[1,6,2,5].includes(i);
+ for(let j=0;j<=14;j++){
+  const t=j/14,arc=t*(1-t)*4,turn=angle+.35*si(phase+t*4)*t;
+  let r=2+8*t+2.6*arc-2.85*ease((t-.7)/.3),h=form.head[2]-3.4-3*arc+(high?9:4)*t*t+1.6*si(phase+t*5)*t;
+  h+=quest===7?4*arc*si(PI*form.rise):quest===9?3*t*si(6*sea.time+i):0;
+  let p=[pool[0]+si(turn)*r,pool[1]+co(turn)*r,h];
+  if(active&&j){
+   let strength=ease(u.time/.38)*(1-ease((u.time-.77)/.51));
+   let reach=u.point.map((v,k)=>mix(points[0][k],v,t));
+   reach[2]+=arc*2.4+t*8*(1-ease((u.time-.39)/.22));
+   p=add3(p,delta3(reach,p),strength)
+  }
+  points.push(p)
+ }
+ return points
+}
+function seaTick(dt,p){
+ let f=fight,d=mag3(delta3(p,[...pool,2]));
+ const turn=Math.atan2(p[0]-pool[0],p[1]-pool[1])-sea.angle;
+ sea.angle+=clamp(Math.atan2(si(turn),co(turn)),-dt*4,dt*4);
+ sea.tilt=mix(sea.tilt,clamp(Math.atan2(p[2]-5.45,rangeQ(pool)),-.36,1.05),1-Math.exp(-7*dt));
+ if(d>155){f.delay=1.5;f.attack=null;return}
+ f.delay-=dt;
+ if(!f.attack&&f.delay<=0){
+  let close=d<13;
+  f.attack={kind:close?'arm':'laser',time:0,point:p,index:(sea.side*=-1)>0?0:7};
+  f.delay+=close?1.45:1.86
+ }
+ let u=f.attack;if(!u)return;
+ u.time+=dt;let form=seaForm();
+ if(u.kind==='arm'){
+  if(u.time>.56&&u.time<.79){
+   const pts=armPoints(form,u.index);
+   for(let j=1;j<pts.length;j++)if(nearLine(pts[j-1],pts[j],p,seated()?3.4:1.23)){
+    hitPlayer('被海怪触手击中');return
+   }
+  }
+  if(u.time>=1.28)f.attack=null
+ }else{
+  if(u.time>=.62&&!u.end){
+   u.origin=form.mouth;
+   let dir=norm3(delta3(u.point,u.origin)),prev=u.origin;
+   for(let j=1;j<=165;j++){
+    const next=add3(u.origin,dir,j);
+    if(next[2]<-.83||blockedShot(prev,next))break;
+    prev=next
+   }
+   u.end=prev
+  }
+  if(u.end&&nearLine(u.origin,u.end,p,seated()?2.9:.82)){hitPlayer('被冰冻激光击中');return}
+  if(u.time>.96)f.attack=null
+ }
+}
+function renderSea(put,program){
+ const ball=(id,p,r,h=r)=>put(id,pose(...p,0,0,0,r,r,h));
+ if(quest===6||quest===10){
+  const [a,b]=lotusHut;
+  if(quest===6)put('aura',pose(a,b,.254));else{
+   put('emerald',pose(a,b,1.52+.09*si(2*clockQ),clockQ,.26));
+   for(let i=0;i<16;i++){let s=clockQ+i*2.4;ball('jade',[a+.65*si(s),b+.65*co(s),.4+s*.6%1.85],.042,.105)}
+  }
+  return
+ }
+ if(quest<7||quest>9)return;
+ let form=seaForm(),{head,m,at,mouth}=form,t=sea.time;
+ function link(id,a,b,r){
+  const v=delta3(b,a),axis=facing(add3(a,v,.5),norm3(v));
+  put(id,local(axis,0,0,0,r,r,mag3(v)+.02))
+ }
+ put('mantle',m);
+ for(let side of [-1,1]){
+  const eye=at(side*1.77,2.77,.57);
+  ball('abyss',eye,.97,1.08);
+  const look=quest===8?norm3(delta3(playerPoint(),eye)):m.slice(4,7);
+  const iris=add3(eye,look,.61);
+  ball('iris',iris,.72);ball('abyss',add3(iris,look,.54),.31,.53);
+  ball('glint',add3(add3(iris,look,.8),[0,0,.24]),.21);
+  for(let j=0;j<3;j++)put('fin',local(m,side*(3.25-j*.43),-.8,1.1+j*1.18,side*1.1,1.45,1.35))
+ }
+ put('beak',facing(mouth,m.slice(4,7)));
+ for(let i=0;i<8;i++){
+  const pts=armPoints(form,i);
+  for(let j=1;j<pts.length;j++){
+   const r=1.02-.057*j,p=pts[j],q=pts[j-1];
+   link('limb',q,p,r);ball('hide',p,r);
+   if(j>4){
+    let inward=norm3([pool[0]-p[0],pool[1]-p[1],.22]);
+    put('sucker',facing(add3(p,inward,r*.92),inward,r*.49))
+   }
+  }
+ }
+ if(program!==prog)return;
+ let u=fight.attack;
+ if(u?.kind==='laser'){
+  ball('glint',mouth,1.2*ease(u.time/.62)+.47);
+  if(u.end){
+   link('frost',u.origin,u.end,.23);link('iceRay',u.origin,u.end,.15);
+   for(let j=0;j<24;j++){
+    let p=add3(u.origin,delta3(u.end,u.origin),(j/24+u.time*2)%1);
+    ball('glint',add3(p,[.48*si(j*5),.44*co(j*5),.4*si(j)]),.21,.39)
+   }
+  }else link('frost',mouth,u.point,.033)
+ }
+ for(let i=0;i<3;i++){
+  let r=3+11*((clockQ*.32+i/3)%1);put('foam',pose(...pool,-.72+.012*i,clockQ*.1,0,0,r,r,1))
+ }
+ if(quest!==8)for(let i=0;i<95;i++){
+  let k=(t*.86+i*.381)%1,r=3+10*k,a=i*2.4;
+  ball('glint',[pool[0]+r*si(a),pool[1]+r*co(a),-.8+k*(1-k)*(12+25*si(i)**2)],.19,.47*(1-k))
+ }
+}
+function seaMeshes(belt,thorn,end,tri){
+ const ink=[16,30,61,18],skin=[27,89,116,18],light=[55,221,248,20],teal=[26,141,148,18],pearl=[194,249,245,18],mint=[88,255,162,20];
+ function globe(c,n=12,r=1){
+  for(let i=0;i<n;i++){
+   let a=PI*(i/n-.5),b=a+PI/n;
+   belt(c,r*co(a),r*si(a),r*co(b),r*si(b),n*2)
+  }
+ }
+ globe(skin,5);end('hide');globe([6,8,25,18]);end('abyss');globe([255,158,28,20]);end('iris');
+ globe([7,181,83,19],16,.4);
+ for(let h of [-.22,0,.22])belt(mint,h?.345:.408,h-.015,h?.345:.408,h+.015);
+ for(let i=0;i<8;i++)thorn(mint,i*PI/4,.407,-.1,.41,.13,.12,.02);
+ end('emerald');globe(mint,4);end('jade');
+ belt(skin,1,-.5,1,.5,10);end('limb');
+ belt(teal,.9,-.35,1,.2,12);belt(light,1,.2,.65,.3,12);belt(ink,.65,.3,0,.05,12);end('sucker');
+ belt(ink,0,-6,2.9,-4);belt(skin,2.9,-4,3.8,-1.7);belt(teal,3.8,-1.7,3.55,1.35);
+ belt(skin,3.55,1.35,2.77,3.72);belt(ink,2.77,3.72,0,5.6);
+ for(let i=0;i<16;i++){
+  let a=i*PI/8;
+  thorn(ink,a,3.49,1.28,3.36,3.63,.19,.3);
+  thorn(light,a,3.82,1.31,3.46,3.09,.046,.09);
+  thorn(i%2?teal:skin,a,2.5,3.52,1.64,5.78+.54*co(i*2),.19,.38);
+  thorn(light,a,3.88,-1.62,3.77,-.7,.035,.035)
+ }
+ end('mantle');
+ for(let s of [-1,1])tri(s>0?teal:skin,[0,0,-1],[1.68,-1,1.48],[0,s*.5,.66]);
+ end('fin');
+ belt(ink,1.53,-.77,1.32,.22);belt(light,1.32,.22,1.23,.25);belt(ink,1.23,.25,0,.13);
+ for(let i=0;i<16;i++)thorn(pearl,i*PI/8,1.21,.26,.74,.72,.15,.13);
+ end('beak');
+ belt(light,1,-.5,1,.5,10);end('frost');belt([224,255,255,20],1,-.5,1,.5,8);end('iceRay');
+ belt([130,213,218,12],.987,0,1,.05,64);end('foam')
+}
+
+function seaWeather(){
+ const strength=quest===7?ease(sea.time/2.5):quest===8?1:quest===9?1-ease((sea.time-1.6)/3.2):0;
+ const t=(clockQ+2.7)%9.4;
+ return [strength,clockQ,Math.exp(-t*5.6)]
+}
+
 function frame(now){
  let elapsed=Math.min(.25,(now-last)/1000),dt=Math.min(.05,elapsed);last=now;
- if(live&&(quest===2||quest===4)){}else if(live&&jet.mode==='show'){film(jet.time+elapsed)}
+ if(live&&(quest===2||quest===4||quest===7||quest===9)){}else if(live&&jet.mode==='show'){film(jet.time+elapsed)}
  else if(live&&seated()){piloting(dt);flightLabel()}
  else if(live){
  let tr=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);if(tr){yaw+=dt*tr*1.7;dirty=true}
@@ -1246,7 +1491,7 @@ function frame(now){
  let dif=floorAt(x,y)-z;if(Math.abs(dif)>.002){z+=dif*Math.min(1,dt*19);dirty=true}
  if(dirty)$('status').textContent=sites[nearest()][0]+(touch?'':' 附近　 ·　 M 地图　 ·　 Esc 暂停');
  }
- if(live)encounter(elapsed,dt);if(live&&dirty&&quest!==4&&!(jet.mode==='fly'&&quest===3&&!touch))flightLabel();if(dirty)draw();requestAnimationFrame(frame)
+ if(live)encounter(elapsed,dt);if(live&&dirty&&quest!==4&&quest!==9&&quest!==7&&!(jet.mode==='fly'&&livingBoss()&&!touch))flightLabel();if(dirty)draw();requestAnimationFrame(frame)
 }
 function pause(){live=false;clearInput();document.body.classList.remove('live');if(document.pointerLockElement)document.exitPointerLock();label(nearest());go.textContent='继续漫游　→'}
 function begin(){started=true;live=true;dirty=true;document.body.classList.add('live');if(touch)return;try{cv.requestPointerLock()?.catch(()=>{})}catch{}}
@@ -1256,9 +1501,9 @@ sites.forEach(([n,a,b],i)=>{for(let id of ['site','choices']){let btn=document.c
 $('close').onclick=()=>atlas.close();atlas.onclose=()=>{if(touch&&!live&&resumeAfterMap)begin()};go.onclick=begin;nav.onclick=mapOpen;
 document.onpointerlockchange=()=>{if(!document.pointerLockElement&&live)pause()};
 if(!touch)cv.onclick=()=>{if(!go.disabled&&!document.pointerLockElement)begin()};
-onmousemove=e=>{if(live&&quest!==2&&quest!==4&&jet.mode!=="show"&&!touch&&(document.pointerLockElement||e.buttons)){look(e.movementX*.0024,-e.movementY*.0024);dirty=true}};
+onmousemove=e=>{if(live&&quest!==2&&quest!==4&&quest!==7&&quest!==9&&jet.mode!=="show"&&!touch&&(document.pointerLockElement||e.buttons)){look(e.movementX*.0024,-e.movementY*.0024);dirty=true}};
 onkeydown=e=>{if(go.disabled)return;
- if(quest===2||quest===4){if(e.code==='Escape')pause();return}
+ if(quest===2||quest===4||quest===7||quest===9){if(e.code==='Escape')pause();return}
  if(live&&jet.mode==='fly'&&['KeyQ','KeyT'].includes(e.code)){
   e.preventDefault();keys[e.code]=true;if(!e.repeat)shoot(e.code==='KeyQ'?'gun':'rocket');return
  }

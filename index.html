@@ -241,17 +241,19 @@ const campusLoad=(()=>{
 const touch=navigator.maxTouchPoints>0||!!globalThis.matchMedia?.('(pointer:coarse)').matches,shadowRes=touch?2048:4096;
 const $=id=>document.getElementById(id),cv=$('view'),g=cv.getContext('webgl2',{antialias:!touch,alpha:false}),go=$('go'),nav=$('nav'),atlas=$('atlas');
 const V=`#version 300 es
-layout(location=0) in vec3 point;layout(location=1) in vec4 color;
+layout(location=2) in vec3 smoothN;layout(location=3) in vec2 skinUV;
+ out vec3 creatureNormal;out vec2 surfaceUV;
+ layout(location=0) in vec3 point;layout(location=1) in vec4 color;
 uniform mat4 model;uniform vec3 eye,front,right,up;uniform vec2 lens;uniform bool sun;uniform vec2 castDir;
 out vec3 pos;out vec4 tint;out vec3 uv;
 void main(){
- pos=(model*vec4(point/vec3(125.,125.,600.),1.)).xyz;tint=color;
+ creatureNormal=mat3(model)*smoothN;surfaceUV=skinUV;pos=(model*vec4(point/vec3(125.,125.,600.),1.)).xyz;tint=color;
  uv=vec3((pos.xy-vec2(15.,-8.)+(sun?castDir:vec2(.76,.81))*pos.z)/vec2(199.,259.),-pos.z/80.);
  vec3 v=pos-eye;float d=dot(v,front);
  gl_Position=sun?vec4(uv,1.):vec4(dot(v,right)*lens.x,dot(v,up)*lens.y,d*1.00035-.16,d);
 }`;
 const F=`#version 300 es
-precision highp float;in vec3 pos,uv;in vec4 tint;uniform vec3 eye;uniform highp sampler2DShadow sm,skyA,skyB,skyC;uniform sampler2D mirror,leaves;uniform vec2 screen;uniform bool reflected,wet;
+precision highp float;in vec3 pos,uv;in vec3 creatureNormal;in vec2 surfaceUV;in vec4 tint;uniform vec3 eye;uniform highp sampler2DShadow sm,skyA,skyB,skyC;uniform sampler2D mirror,leaves;uniform vec2 screen;uniform bool reflected,wet;
 out vec4 outc;uniform float dust;uniform float hell,breach;uniform vec3 squall;
  float streak(vec2 uv,float speed){
   vec2 p=vec2(uv.x+uv.y*.19,uv.y)/vec2(16.,82.);
@@ -282,6 +284,51 @@ void main(){
  vec3 v=eye-pos;float d=length(v);v/=d;
  vec3 c=tint.rgb/255.;float k=floor(tint.a+.5);
  if(reflected&&(pos.z<-.825||k==4.))discard;
+ if(k>=24.&&k<=28.){
+  vec3 N=normalize(creatureNormal);
+  if(dot(N,v)<0.)N=-N;
+  vec3 L=normalize(vec3(-.55,-.52,1.));
+  float rim=1.-abs(dot(N,v));
+  float lit=clamp(dot(N,L)*.54+.52,0.,1.);
+  vec2 st=surfaceUV;
+  float sheen=pow(max(0.,dot(N,normalize(L+v))),25.);
+  if(k==28.){
+   float longitude=st.x*6.2831853;
+   vec2 skin=vec2(3.65*sin(longitude),st.y*14.+2.45*cos(longitude));
+   vec2 altSkin=vec2(3.65*cos(longitude),st.y*14.-3.65*sin(longitude));
+   float blend=smoothstep(.15,.83,abs(sin(longitude)));
+   float grain=mix(noise2(skin*9.),noise2(altSkin*9.),blend);
+   float mottling=noise2(skin*.6+vec2(noise2(skin*1.7)))+.27*noise2(skin*3.);
+   mottling=mix(mottling,noise2(altSkin*.6+vec2(noise2(altSkin*1.7)))+.27*noise2(altSkin*3.),blend);
+   float spots=smoothstep(.71,.81,mottling);
+   vec3 base=mix(c*vec3(.49,.54,.72),c*vec3(1.7,1.48,1.22),mottling);
+   base=mix(base,vec3(.82,.58,.41),spots*.56);
+   base+=.072*(grain-.5);
+   float glisten=pow(max(.0, dot(N,normalize(v+vec3(.31,.28,1.)))+.038*(grain-.5)),50.);
+   c=base*vec3(.91,.97,1.14)*(.4+.7*lit)+vec3(.43,.64,.76)*(.4*sheen+.6*glisten+.44*rim*rim+.14*max(N.z,0.));
+  }else if(k==27.){
+   float vein=abs(fract(st.x*14.+.18*sin(st.y*9.))-.5);
+   float folds=sin(st.x*3.14159);
+   c=mix(vec3(.016,.14,.115),vec3(.35,.76,.32),folds*(.25+.75*st.y));
+   c*=.77+.29*lit+.08*noise2(st*vec2(105.,8.))-.13*(1.-smoothstep(.0,.08,vein));
+   c+=vec3(.22,.11,.015)*pow(st.y,5.);
+  }else{
+   if(k==24.){
+    vec2 uvS=st*vec2(24.,17.);
+    uvS.x+=.5*mod(floor(uvS.y),2.);
+    vec2 tile=fract(uvS)-.5;
+    float arc=tile.y+.72*tile.x*tile.x;
+    float aa=clamp(length(fwidth(uvS)),.02,.52);
+    c*=1.+(1.-smoothstep(.18,.5,aa))*(.36*arc-.47*smoothstep(.32-aa,.43+aa,arc)+.32*exp(-abs(arc-.24)*19.));
+   }
+   if(k==26.)c*=.92+.08*sin(st.y*93.);
+   c*=.46+.76*lit;
+   c+=vec3(.52,.61,.41)*(.36*sheen+.37*pow(rim,2.8));
+   c+=vec3(.42,.12,.02)*hell*pow(rim,1.6);
+  }
+  if(squall.x>0.&&!reflected)c=rainVeil(c);
+  outc=vec4(c,1.);return;
+ }
  if(k==15.||k==16.){
   vec4 leaf=texture(leaves,tint.xy/255.,-.65);
   if(k==15.&&leaf.a<mix(.48,.29,smoothstep(8.,65.,d)))discard;
@@ -1402,7 +1449,7 @@ function armPoints(form,i){
  const points=[],high=[1,6,2,5].includes(i);
  for(let j=0;j<=14;j++){
   const t=j/14,arc=t*(1-t)*4,turn=angle+.35*si(phase+t*4)*t;
-  let r=2+8*t+2.6*arc-2.85*ease((t-.7)/.3),h=form.head[2]-3.4-3*arc+(high?9:4)*t*t+1.6*si(phase+t*5)*t;
+  let r=2+8*t+2.6*arc-2.85*ease((t-.7)/.3),h=form.head[2]-3.4-3*arc+(high?9:i===0||i===7?1.1:4)*t*t+1.6*si(phase+t*5)*t;
   h+=quest===7?4*arc*si(PI*form.rise):quest===9?3*t*si(6*sea.time+i):0;
   let p=[pool[0]+si(turn)*r,pool[1]+co(turn)*r,h];
   if(active&&j){
@@ -1479,26 +1526,17 @@ function renderSea(put,program){
  }
  if(quest<7||quest>9)return;
  let form=seaForm(),{head,m,at,mouth}=form,t=sea.time;
- function link(id,a,b,r){
-  const v=delta3(b,a),axis=facing(add3(a,v,.5),norm3(v));
-  put(id,local(axis,0,0,0,r,r,mag3(v)+.02))
- }
- put('mantle',m);
- for(let side of [-1,1]){
-  const eye=at(side*1.72,3.17,.63);
-  put('abyss',local(m,side*1.72,3.17,.63,.64,.41,.49));
-  put('eyeGlow',local(m,side*1.72,3.42,.63,.51,.28,.345));
-  for(let j=0;j<3;j++)put('fin',local(m,side*(3.25-j*.43),-.8,1.1+j*1.18,side*1.1,1.45,1.35))
- }
- put('beak',facing(mouth,m.slice(4,7)));
+ creatureMesh('mantle',m,program,seaHull);
+ creatureMesh('arms',identity,program,api=>seaArms(api,form),true);
  for(let i=0;i<8;i++){
   const pts=armPoints(form,i);
-  for(let j=1;j<pts.length;j++){
-   const r=1.02-.057*j,p=pts[j],q=pts[j-1];
-   link('limb',q,p,r);ball('hide',p,r);
-   if(j>4){
-    let inward=norm3([pool[0]-p[0],pool[1]-p[1],.22]);
-    put('sucker',facing(add3(p,inward,r*.92),inward,r*.49))
+  for(let j=4;j<=13;j++){
+   let r=1.24*(1-j/15)**.8,p=pts[j],tangent=norm3(delta3(pts[j+1],pts[j-1]));
+   let side=norm3(crossV(tangent,[pool[0]-p[0],pool[1]-p[1],1]));
+   let inward=norm3(crossV(side,tangent));
+   for(let sign of [-1,1]){
+    let v=norm3(add3(inward,side,sign*.43));
+    put('sucker',facing(add3(p,v,r*.96),v,r*.34))
    }
   }
  }
@@ -1514,35 +1552,20 @@ function renderSea(put,program){
  }
 }
 function seaMeshes(belt,thorn,end,tri){
- const ink=[16,30,61,18],skin=[27,89,116,18],light=[55,221,248,20],teal=[26,141,148,18],pearl=[194,249,245,18],mint=[88,255,162,20];
+ const mint=[88,255,162,20];
  function globe(c,n=12,r=1){
   for(let i=0;i<n;i++){
    let a=PI*(i/n-.5),b=a+PI/n;
    belt(c,r*co(a),r*si(a),r*co(b),r*si(b),n*2)
   }
  }
- globe(skin,5);end('hide');globe([6,8,25,18]);end('abyss');globe([255,158,28,20]);end('eyeGlow');
+
  globe([7,181,83,19],16,.4);
  for(let h of [-.22,0,.22])belt(mint,h?.345:.408,h-.015,h?.345:.408,h+.015);
  for(let i=0;i<8;i++)thorn(mint,i*PI/4,.407,-.1,.41,.13,.12,.02);
  end('emerald');globe(mint,4);end('jade');
- belt(skin,1,-.5,1,.5,10);end('limb');
- belt(teal,.9,-.35,1,.2,12);belt(light,1,.2,.65,.3,12);belt(ink,.65,.3,0,.05,12);end('sucker');
- belt(ink,0,-6,2.9,-4);belt(skin,2.9,-4,3.8,-1.7);belt(teal,3.8,-1.7,3.55,1.35);
- belt(skin,3.55,1.35,2.77,3.72);belt(ink,2.77,3.72,0,5.6);
- for(let i=0;i<16;i++){
-  let a=i*PI/8;
-  thorn(ink,a,3.49,1.28,3.36,3.63,.19,.3);
-  thorn(light,a,3.82,1.31,3.46,3.09,.046,.09);
-  thorn(i%2?teal:skin,a,2.5,3.52,1.64,5.78+.54*co(i*2),.19,.38);
-  thorn(light,a,3.88,-1.62,3.77,-.7,.035,.035)
- }
- end('mantle');
- for(let s of [-1,1])tri(s>0?teal:skin,[0,0,-1],[1.68,-1,1.48],[0,s*.5,.66]);
- end('fin');
- belt(ink,1.53,-.77,1.32,.22);belt(light,1.32,.22,1.23,.25);belt(ink,1.23,.25,0,.13);
- for(let i=0;i<16;i++)thorn(pearl,i*PI/8,1.21,.26,.74,.72,.15,.13);
- end('beak');
+ belt([157,89,80,18],.89,-.4,1,.05,16);belt([231,179,144,18],1,.05,.79,.38,16);
+ belt([205,141,117,18],.79,.38,.54,.32,16);belt([89,40,48,18],.54,.32,0,-.08,16);end('sucker');
  globe([20,154,255,21],22);end('waterBall');globe([127,231,255,20],4);end('drop');
  belt([130,213,218,12],.987,0,1,.05,64);end('foam')
 }
@@ -1567,7 +1590,7 @@ function dragonFilmStart(dead){
  $('notice').hidden=true;document.body.classList.add('summoning');clearInput();questDisplay()
 }
 function dragonFilm(dt){
- const d=drake,t=d.time+=dt,dead=quest===14,k=cv.height>cv.width?1.36:1;
+ const d=drake,t=d.time+=dt*(quest===12?.8:1),dead=quest===14,k=cv.height>cv.width?1.36:1;
  if(!dead){
   const u=ease((t-1.08)/3.8),lift=ease((t-2.35)/3.5),turn=ease((t-4.1)/3.1);
   d.p=[CX+36*turn,CY-50*u-19*turn,21+36*lift];
@@ -1602,11 +1625,11 @@ function dragonTick(dt,p){
  let d=drake,f=fight;d.time+=dt;
  const diff=delta3(p,d.p),dist=Math.hypot(diff[0],diff[1]),angle=Math.atan2(diff[0],diff[1]),turn=Math.atan2(si(angle-d.a),co(angle-d.a));
  const home=seated()?29:20,orbit=clamp(1-(dist-home)/32);
- const speed=clamp((dist-home)*1.5,-12,38),side=orbit*7;
+ const speed=clamp((dist-home)*.92,-8,22),side=orbit*4.5;
  d.p[0]+=dt*(speed*si(angle)+side*co(angle));d.p[1]+=dt*(speed*co(angle)-side*si(angle));
  const altitude=Math.max(42,p[2]+9)+2.4*si(d.time*1.35);
- d.p[2]+=dt*clamp((altitude-d.p[2])*2,-21,23);
- d.a+=clamp(turn,-2.6*dt,2.6*dt);
+ d.p[2]+=dt*clamp((altitude-d.p[2])*1.35,-13,14);
+ d.a+=clamp(turn,-1.7*dt,1.7*dt);
  d.bank=mix(d.bank,clamp(turn*.61,-.58,.58),1-Math.exp(-4*dt));
  d.pitch=mix(d.pitch,clamp(Math.atan2(diff[2],dist),-1.05,.78)*(.35+.65*orbit),1-Math.exp(-3.5*dt));
  f.delay-=dt;
@@ -1632,29 +1655,16 @@ function dragonTick(dt,p){
  if(u.time>2.05)f.attack=null
 }
 function dragonMeshes(belt,thorn,end,tri){
- const jade=[23,155,79,22],deep=[9,71,55,22],lime=[136,218,87,22],bone=[252,216,134,22];
- for(let [id,c] of [['drScale',jade],['drDark',deep],['drChest',lime],['drGold',bone],['drEye',[255,94,6,20]],['drFire',[255,67,7,23]],['drCore',[255,203,52,23]]]){
+ for(let [id,c] of [['drFire',[255,67,7,23]],['drCore',[255,203,52,23]]]){
   for(let j=0;j<9;j++){
    let a=PI*(j/9-.5),b=a+PI/9;belt(c,co(a),si(a),co(b),si(b),14)
   }
   end(id)
  }
- for(let [id,c,r] of [['drHorn',bone,0],['drRib',deep,.63],['drLeg',jade,.62],['drSpine',lime,0]]){
-  belt(c,0,0,1,0,9);belt(c,1,0,r,1,9);if(r)belt(c,r,1,0,1,9);end(id)
- }
- for(let [id,c] of [['drWing',[22,119,78,22]],['drWingTip',[55,181,96,22]]]){
-  tri(c,[0,0,0],[1,0,0],[0,1,0]);end(id)
- }
 }
 function renderDragon(put,program){
  const d=drake,t=d.time,u=fight.attack,dead=quest===14,{m,at,mouth}=dragonForm();
  const fade=dead?1-ease((t-2.55)/1.38):1;
- const pos=(id,a,b,c,r,l=r,h=r)=>put(id,local(m,a,b,c,r,l,h));
- function rod(id,a,b,r){
-  const v=delta3(b,a);put(id,local(facing(a,norm3(v)),0,0,0,r,r,mag3(v)))
- }
- const joint=(id,a,b,r)=>rod(id,at(...a),at(...b),r);
- function panel(id,a,b,c){put(id,[...delta3(b,a),0,...delta3(c,a),0,0,0,1,0,...a,1])}
  if(quest===12&&t>1.35&&t<4.6){
   const e=t-1.35;
   for(let i=0;i<72;i++){
@@ -1665,54 +1675,15 @@ function renderDragon(put,program){
  if(fade>.005){
   // Transform the full rig around its centre during dissolution.
   for(let i=0;i<12;i++)if(i%4!==3)m[i]*=fade;
-  pos('drScale',0,-.55,0,2.07,4.35,1.85);
-  pos('drChest',0,.1,-.77,1.66,3.54,1.25);
-  for(let i=0;i<5;i++){
-   let y=2+i*.9,z=.37+i*.31,r=1.43-i*.12;
-   pos('drScale',0,y,z,r,1.47,r);
-   pos('drChest',0,y+.23,z-.55*r,r*.81,1.22,r*.65)
+  const open=quest===12?ease((t-1.73)/1.47):dead?1-.69*ease(t/2.6):1;
+  creatureMesh('dragon',m,program,dragonHull);
+  creatureMesh('wingTail',m,program,api=>dragonMotion(api,open),true);
+  const a=-(u?.kind==='flame'?.44*ease(u.time/.52):quest===12?.22:.06+.032*si(clockQ*2));
+  const jaw=local(m,0,6.18,1.53);
+  for(let i=0;i<3;i++){
+   jaw[i+4]=co(a)*m[i+4]+si(a)*m[i+8];jaw[i+8]=co(a)*m[i+8]-si(a)*m[i+4]
   }
-  for(let i=0;i<10;i++){
-   let y=-4+i*1.04,z=1.25+si(i*.31)*.72+Math.max(0,i-5)*.24;
-   joint('drSpine',[0,y,z-.25],[0,y-.92,z+1.04],.41)
-  }
-  pos('drDark',0,6.41,1.77,1.41,1.7,1.17);
-  pos('drScale',0,7.36,1.95,1.14,1.58,.71);
-  let jaw=u?.kind==='flame'?.65:quest===12?.34:.12;
-  pos('drGold',0,7.35,1.17-jaw,.93,1.41,.32);
-  pos('drDark',0,7.38,1.25-jaw,.85,1.37,.22);
-  for(let s of [-1,1]){
-   pos('drEye',s*1.014,7.12,2.17,.26,.56,.24);
-   pos('drDark',s*.56,8.59,2.11,.16,.28,.13);
-   joint('drHorn',[s*.79,6.05,2.35],[s*1.96,3.67,4.46],.49);
-   joint('drSpine',[s*1.07,6.39,1.68],[s*2.13,4.91,2.21],.48);
-   joint('drLeg',[s*1.18,6.43,2.67],[s*.76,7.77,2.25],.27);
-   for(let j=0;j<4;j++)joint('drHorn',[s*(.92-j*.09),7.16+j*.4,1.64],[s*(.94-j*.1),7.19+j*.4,1.09],.135);
-   for(let y of [-2.4,1.75]){
-    let k=.21*si(clockQ*4+y),toe=[s*2.43,y+.36,-3.22+k];
-    joint('drLeg',[s*1.21,y,0],[s*2.55,y-.85,-1.84+k],.76);
-    joint('drLeg',[s*2.55,y-.85,-1.84+k],toe,.51);
-    for(let j=-1;j<=1;j++)joint('drHorn',toe,[toe[0]+j*.34,y+1.19,-3.74+k],.18)
-   }
-   const open=quest===12?ease((t-1.73)/1.47):dead?1-.69*ease(t/2.6):1;
-   let flap=si(clockQ*4.9)*.69+.19,root=at(s*1.2,1.66,1);
-   const wing=(x,y,z)=>at(s*(1.22+(x-1.22)*(.16+.84*open)*co(flap)),y-(1-open)*x*.58,z+x*si(flap)*open);
-   let wrist=wing(6.7,2.85,3.1),tips=[wing(15.7,.38,1),wing(12.88,-4.58,.8),wing(8.38,-6.53,.39),wing(4.65,-6.28,.2),at(s*1.04,-3.84,.3)];
-   rod('drLeg',root,wrist,.61);rod('drHorn',wrist,wing(7.84,3.65,4.25),.31);
-   panel('drWing',wrist,root,tips[4]);
-   for(let j=0;j<5;j++){
-    rod('drRib',wrist,tips[j],j?.22:.37);
-    if(j===4)break;
-    let scallop=add3(wrist,delta3(add3(tips[j],delta3(tips[j+1],tips[j]),.5),wrist),.82);
-    panel('drWing',wrist,tips[j],scallop);panel('drWingTip',wrist,scallop,tips[j+1])
-   }
-  }
-  let prev=at(0,-3,0);
-  for(let i=1;i<=15;i++){
-   const h=i/15,c=si(clockQ*2.75-i*.41)*h*3.48,q=at(c,-3-i*.84,.6*si(i*.53+clockQ*2)-h);
-   rod('drLeg',prev,q,1.24-h);pos('drScale',c,-3-i*.84,.6*si(i*.53+clockQ*2)-h,1.13-h);
-   if(i%2)rod('drSpine',q,add3(q,[0,.64,-.42],-1.35),.29);prev=q
-  }
+  creatureMesh('lowerJaw',local(jaw,0,-6.18,-1.53),program,jawHull)
  }
  if(program!==prog)return;
  if(dead&&t>1.55){
@@ -1744,6 +1715,185 @@ function dragonHUD(){
   questText.hidden=!$('notice').hidden||jet.mode==='show'||(!fight.attack&&seated()&&!touch)
  }
  if(quest===15){questText.hidden=true;$('trophy').hidden=d.time>6||jet.mode==='show'}
+}
+
+
+// Indexed parametric surfaces. UVs follow the skin instead of sliding through world space.
+const creatureCache=new Map();
+const crossV=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function curveV(knots,t){
+ let x=clamp(t)*(knots.length-1),i=Math.min(knots.length-2,Math.floor(x)),f=x-i;
+ let a=knots[Math.max(0,i-1)],b=knots[i],c=knots[i+1],d=knots[Math.min(knots.length-1,i+2)];
+ return b.map((v,k)=>v+.5*f*(c[k]-a[k]+f*(2*a[k]-5*v+4*c[k]-d[k]+f*(3*(v-c[k])+d[k]-a[k]))))
+}
+function creatureMesh(name,m,program,build,dynamic=false){
+ let obj=creatureCache.get(name);
+ if(!obj){
+  obj={vao:g.createVertexArray(),vb:g.createBuffer(),ib:g.createBuffer()};creatureCache.set(name,obj);
+  g.bindVertexArray(obj.vao);g.bindBuffer(g.ARRAY_BUFFER,obj.vb);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,obj.ib);
+  for(let [i,n,offset] of [[0,3,0],[1,4,12],[2,3,28],[3,2,40]]){
+   g.enableVertexAttribArray(i);g.vertexAttribPointer(i,n,g.FLOAT,false,48,offset)
+  }
+ }
+ g.bindVertexArray(obj.vao);
+ if(!obj.count||dynamic&&obj.frame!==clockQ){
+  let verts=[],idx=[];
+  function grid(n,k,sample,col,wrap=true){
+   const start=verts.length/12;
+   for(let j=0;j<=k;j++)for(let i=0;i<=n;i++){
+    let u=i/n,v=j/k,p=sample(u,v),c=typeof col==='function'?col(u,v):col;
+    verts.push(p[0]*125,p[1]*125,p[2]*600,...c,0,0,0,p[3]??u,p[4]??v)
+   }
+   for(let j=0;j<=k;j++)for(let i=0;i<=n;i++){
+    const a=start+j*(n+1)+i,l=a-(i?1:wrap?1-n:0),r=a+(i<n?1:wrap?1-n:0),b=a-(j?n+1:0),t=a+(j<k?n+1:0);
+    const diff=(p,q)=>[verts[p*12]-verts[q*12],verts[p*12+1]-verts[q*12+1],(verts[p*12+2]-verts[q*12+2])/4.8];
+    let normal=norm3(crossV(diff(r,l),diff(t,b)));
+    for(let z=0;z<3;z++)verts[a*12+7+z]=normal[z];
+    if(i<n&&j<k)idx.push(a,a+1,a+n+1,a+1,a+n+2,a+n+1)
+   }
+  }
+  function tube(path,c,n=12,k=12,ref=[0,0,1],tiles=1){
+   let old=ref,ring;
+   grid(n,k,(u,v)=>{
+    if(!u){
+     const p=curveV(path,v),dir=norm3(delta3(curveV(path,v+.001),curveV(path,v-.001)).slice(0,3));
+     let side=norm3(crossV(old,dir));
+     if(mag3(side)<.1)side=norm3(crossV([1,0,0],dir));
+     old=crossV(dir,side);ring={p,side,up:old}
+    }
+    const {p,side,up}=ring,a=u*PI*2;
+    const q=add3(add3(p.slice(0,3),side,Math.max(.001,p[3])*si(a)),up,Math.max(.001,p[4]??p[3])*co(a));
+    return [...q,u,v*tiles]
+   },c)
+  }
+  function oval(p,r,c,tilt=0,n=16){
+   grid(n,Math.max(7,n/2|0),(u,v)=>{
+    let a=2*PI*u,b=(v-.5)*3.14,x=r[0]*co(b)*si(a),z=r[2]*si(b);
+    return [p[0]+x*co(tilt)-z*si(tilt),p[1]+r[1]*co(b)*co(a),p[2]+z*co(tilt)+x*si(tilt)]
+   },c)
+  }
+  build({tube,oval,grid});
+  obj.frame=clockQ;
+  g.bindBuffer(g.ARRAY_BUFFER,obj.vb);g.bufferData(g.ARRAY_BUFFER,new Float32Array(verts),dynamic?g.DYNAMIC_DRAW:g.STATIC_DRAW);
+  if(obj.count!==idx.length){obj.count=idx.length;g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint32Array(idx),g.STATIC_DRAW)}
+ }
+ g.uniformMatrix4fv(g.getUniformLocation(program,'model'),false,m);
+ g.drawElements(g.TRIANGLES,obj.count,g.UNSIGNED_INT,0);g.bindVertexArray(beastVAO)
+}
+const forest=[11,98,61,24],jadeHide=[21,152,82,24],ridge=[114,187,78,25],belly=[212,193,111,25],ivory=[245,220,164,26],obsidian=[17,31,34,25],amber=[255,164,18,20],gum=[76,22,32,25];
+function dragonHull({tube,oval,grid}){
+ const path=[ [0,-5.5,.04,.68,.67],[0,-3.6,.02,1.34,1.25],[0,-2,-.04,1.73,1.56],[0,.4,0,2.1,1.97],[0,2,.19,1.68,1.69],[0,3.3,.57,1.16,1.23],[0,4.55,1.36,.91,.98],[0,5.75,1.79,.82,.87],[0,6.45,1.94,.7,.74] ];
+ tube(path,(u,v)=>[17+13*co(u*6.28),129+20*co(u*6.28),74,24],52,64,[0,0,1],2);
+ for(let i=0;i<20;i++){
+  const t=(i+1)/22,[x,y,z,rx,rz]=curveV(path,t);
+  oval([0,y+.04,z-rz*.83],[rx*.66,.53,rz*.24],i%2?belly:[188,169,88,25],0,18);
+  let h=(.55+.72*si(PI*t))*(i%2?.54:1);
+  tube([[0,y,z+rz-.23,.28],[0,y-.21,z+rz+h*.52,.17],[0,y-.68*h,z+rz+h,.004]],i%2?forest:ridge,11,7,[1,0,0]);
+ }
+ // Continuous cranium and nasal bridge
+ tube([[0,5.44,2,.56,.59],[0,6.12,2.12,1.18,1.04],[0,6.77,2.06,1.39,1.03],[0,7.44,1.97,1.06,.68],[0,8.35,1.91,.76,.45],[0,8.84,1.96,.79,.51],[0,9.12,1.85,.56,.33],[0,9.18,1.85,.002,.003]],jadeHide,42,38);
+ oval([0,8.12,1.5],[.81,1.04,.115],gum);
+ for(let s of [-1,1]){
+  const horn=(path,n=16)=>tube(path.map(([x,y,z,r])=>[x*s,y,z,r]),(u,v)=>[110+132*v,92+124*v,55+99*v,26],n,26,[1,0,0]);
+  horn([[.76,6.38,2.57,.49],[1.12,5.8,3.27,.39],[1.63,4.86,3.71,.26],[1.88,4.05,4.16,.13],[1.84,3.69,4.7,.002]]);
+  horn([[1,6.14,2.34,.32],[1.68,5.6,2.57,.2],[2.25,4.61,2.83,.003]]);
+  for(let i=0;i<4;i++){
+   let z=2.24-.29*i;
+   tube([[s*.93,6.8,z,.38],[s*1.41,6.12,z-.04,.27],[s*(2.07-.14*i),5.24,z-.24,.01]],i===0?ridge:forest,12,10)
+  }
+  oval([s*1.055,7.09,2.25],[.405,.46,.31],obsidian,-s*.28);
+  oval([s*1.135,7.29,2.25],[.32,.31,.205],amber,s*.36);
+  oval([s*1.27,7.505,2.25],[.053,.091,.195],obsidian,s*.06);
+  tube([[s*.51,7.96,2.16,.04],[s*.81,7.55,2.49,.18],[s*1.24,6.96,2.68,.28],[s*1.5,6.27,2.76,.115],[s*1.85,5.69,3.04,.003]],ridge,13,16);
+  oval([s*.47,8.84,2.25],[.2,.25,.12],forest,s*.35);
+  oval([s*.48,8.9,2.307],[.12,.16,.09],obsidian,s*.35);
+  for(let i=0;i<8;i++){
+   let y=7.41+i*.218,x=s*(.87-i*.038),len=i===1||i===6?.47:.24;
+   tube([[x,y,1.62,.105],[x,y,1.46,.092],[x*.95,y-.05,1.46-len,.002]],ivory,9,5,[1,0,0])
+  }
+  for(let y of [-2.4,1.65]){
+   let hind=y<0;
+   tube([[s*1.02,y,.14,.67],[s*1.64,y,-.32,hind?.94:.71],[s*2.18,y-.81,-1.51,.51],[s*2.21,y-.62,-1.89,.44],[s*2.07,y+.19,-2.61,.31],[s*2.05,y+.32,-2.88,.31]],forest,22,25,[1,0,0]);
+   oval([s*2.05,y+.29,-2.81],[.52,.62,.34],jadeHide);
+   for(let j=-1;j<2;j++){
+    const x=s*2.05+j*.29;
+    tube([[x,y+.39,-2.79,.194],[x+j*.1,y+.86,-2.92,.17],[x+j*.17,y+1,-3.28,.092],[x+j*.17,y+.94,-3.48,.002]],ivory,10,9,[1,0,0])
+   }
+   horn([[2.16,y-.75,-1.54,.21],[2.38,y-1.22,-1.42,.09],[2.6,y-1.53,-1.32,.001]])
+  }
+ }
+}
+function jawHull({tube,oval}){
+ tube([[0,6.18,1.53,.61,.41],[0,7.06,1.28,.91,.32],[0,8.2,1.25,.68,.21],[0,8.92,1.29,.49,.21],[0,9.08,1.31,.003,.003]],forest,28,21);
+ oval([0,8.04,1.425],[.63,1.01,.07],gum);
+ oval([0,7.85,1.081],[.57,1,.12],belly);
+ for(let s of [-1,1])for(let i=0;i<6;i++){
+  const y=7.48+i*.23,x=s*(.63-i*.027);
+  tube([[x,y,1.33,.092],[x,y,1.49,.06],[x*.95,y-.07,1.67,.002]],ivory,8,4,[1,0,0])
+ }
+}
+function dragonMotion({tube,grid},open){
+ const beat=clockQ*3.25,angle=.12+.59*si(beat);
+ for(const sign of [-1,1]){
+  function wing(x,y,z){
+   const f=angle-.28*si(beat+1)*ease((x-5)/10);
+   return [sign*(1.15+(x-1.15)*(.18+.82*open)*co(f)),y-(1-open)*x*.54,z+x*si(f)*open]
+  }
+  const base=[sign*1.1,1.52,1.02],elbow=wing(3.92,.51,2.1),wrist=wing(6.82,3.98,3.12);
+  const tips=[wing(16.74,.22,.93),wing(13.71,-4.88,.21),wing(9.4,-7.16,.07),wing(5.96,-7.92,-.31),[sign*1.05,-4.83,0]];
+  const fingers=tips.map((tip,i)=>[wrist,add3(add3(wrist,delta3(tip,wrist),.44),[sign*.37,.55,1],i===0?1.13:.49),tip]);
+  fingers.push([wrist,elbow,base,tips[4]]);
+  tube([[...base,.75],[...elbow,.54],[...wrist,.35]],jadeHide,16,16);
+  tube([[...wrist,.34],[...wing(7.5,4.55,3.83),.2],[...wing(7.84,5.46,4.15),.005]],ivory,12,10);
+  for(let i=0;i<5;i++){
+   const f=fingers[i],h=fingers[i+1];
+   tube(f.map((p,j)=>[...p,[i?.205:.35,i?.137:.24,.032][j]]),forest,10,16);
+   grid(12,18,(u,v)=>{
+    const t=v-(i===4?0:.19)*si(u*PI)*v**3;
+    let a=curveV(f,t),b=curveV(h,t),p=add3(a,delta3(b,a),u);
+    p[2]+=si(u*PI)*si(t*PI)*(.45+.28*co(beat))+.06*si(6*PI*u)*t*si(PI*u);
+    return [...p,u,v]
+   },[38,134,88,27],false)
+  }
+ }
+ const tail=[];
+ for(let i=0;i<=16;i++){
+  const t=i/16;
+  let p=[si(clockQ*2-t*5)*t*t*3.22,-4.51-12*t,.06+t*(si(5*t-clockQ*1.6)*1.46-.91)];
+  tail.push([...p,.99-.91*t]);
+  if(i>1&&i%2===0)tube([[...p,.235-.11*t],[p[0],p[1]-.14,p[2]+.83-.49*t,.13],[p[0],p[1]-.78,p[2]+1.23-.63*t,.002]],ridge,9,7,[1,0,0])
+ }
+ tube(tail,jadeHide,22,55,[0,0,1],2);
+ const end=tail[16].slice(0,3);
+ for(let s of [-1,1])tube([[...end,.16],[end[0]+s*.4,end[1]-.55,end[2],.2,.09],[end[0],end[1]-1.8,end[2]+.17,.003,.003]],ridge,12,8)
+}
+function seaHull({grid,oval,tube}){
+ // Broad soft mantle with shallow skin folds and a pair of orbital ridges.
+ const profile=[[.02,-5.7],[2.5,-4.4],[3.77,-2.36],[3.64,-.56],[3.7,.45],[3.57,1.54],[3.35,2.73],[2.86,3.82],[2.04,4.59],[1.14,4.94],[.005,5.07]];
+ grid(84,62,(u,v)=>{
+  let [r,z]=curveV(profile,v),a=u*2*PI;
+  r*=1+.017*co(7*a+v*3)+.008*si(a*13-v*6);
+  return [r*si(a),r*co(a)-1.04*ease((v-.49)*2),z]
+ },[121,68,72,28]);
+ for(let s of [-1,1]){
+  oval([s*1.68,2.93,.62],[1.14,.91,.92],[106,63,69,28],s*.34,32);
+  tube([[s*.64,3.58,.85,.065],[s*1.43,3.69,1.11,.22],[s*2.08,3.37,1.28,.25],[s*2.9,2.35,.95,.095],[s*3.35,1.02,.37,.004]],[139,77,69,28],18,28);
+  oval([s*1.73,3.63,.65],[.63,.29,.45],[42,22,36,25],s*.2,24);
+  oval([s*1.73,3.84,.65],[.47,.19,.272],[255,164,43,20],s*.2,24)
+ }
+ oval([0,3.42,-.75],[1.22,.56,1.11],[85,46,57,28],0,32);
+ oval([0,3.83,-.76],[.81,.32,.77],[27,14,25,25],0,28);
+ tube([[0,3.76,-.28,.69,.34],[0,4.14,-.38,.47,.23],[0,4.33,-.91,.005,.005]],[70,48,38,26],20,18,[1,0,0]);
+ tube([[0,3.78,-1.26,.59,.22],[0,4.07,-1.18,.41,.19],[0,4.22,-.95,.002,.002]],[124,83,56,26],20,16,[1,0,0])
+}
+function seaArms({tube},form){
+ for(let i=0;i<8;i++){
+  const pts=armPoints(form,i);
+  const path=pts.map((p,j)=>[...p,1.24*(1-j/15)**.8]);
+  const tip=pts[14],dir=norm3(delta3(tip,pts[13]));
+  path.push([...add3(tip,dir,.44),.005]);
+  tube(path,(u,v)=>[119+22*co(u*PI*2),66+16*co(u*PI*2),70,28],20,50,[si(form.angle+(i+.5)*PI/4),co(form.angle+(i+.5)*PI/4),0],2.2)
+ }
 }
 
 

@@ -379,6 +379,12 @@ void main(){
   vec3 cool=c*vec3(.57,.72,.86)+vec3(.019,.043,.066)+vec3(.12,.18,.23)*squall.z;
   c=mix(c,mix(cool,vec3(.39,.49,.56),1.-exp(-d*.006)),squall.x);
  }
+ if(k==21.){
+  float rim=1.-clamp(dot(n,v),0.,1.);
+  float wave=noise2(R.xy*4.+squall.y*.85);
+  c=mix(vec3(.015,.23,.55),vec3(.12,.79,.96),.34+.31*R.z+.32*wave);
+  c=mix(c,vec3(.82,.99,1.),smoothstep(.42,.93,rim)+.6*pow(h,66.));
+ }
  if(k==20.)c=tint.rgb/225.;
  if(squall.x>0.&&!reflected&&d>2.)c=rainVeil(c);
  outc=vec4(c,1.);
@@ -1055,7 +1061,7 @@ function questDisplay(){
  if(quest===7||quest===9){questText.hidden=sea.time>2.7;questText.textContent=quest===7?'深海巨妖 · 破浪':'深海巨妖已被击败'}
  if(quest===8){
   questText.hidden=!f.attack||jet.mode==='show';
-  questText.textContent=f.attack?.kind==='arm'?'触手拍击 · 迅速离开':'冰冻激光 · 向两侧躲避'
+  questText.textContent=f.attack?.kind==='arm'?'触手拍击 · 迅速离开':'水球蓄力 · 向两侧躲避'
  }
  if(quest===11){questText.hidden=busy;questText.textContent='◆ 已获得绿色宝珠'}
  questBtn.classList.toggle('green',quest===10);
@@ -1227,6 +1233,11 @@ function combat(dt){
  for(let s of f.shots.slice()){
   let {kind,p}=s;
   dirty=true;s.life-=dt;
+  if(kind==='water'){
+   if(waterStep(s,dt)){hitPlayer('被海怪水球击中');return}
+   continue
+  }
+  if(kind==='spray'){s.p=add3(p,s.v,dt);s.v[2]-=18*dt;continue}
   if(kind==='rock'){
    if(quest!==3){s.life=0;continue}
    s.p=add3(p,s.v,dt);s.p[2]-=5*dt*dt;s.v[2]-=10*dt;
@@ -1266,7 +1277,9 @@ function combat(dt){
 function renderShots(put){
  for(let s of fight.shots){
   let {p,v,kind}=s;
-  if(kind==='rock')put('stone',pose(...p,clockQ*3,clockQ*4,0,1.18,1.18,1.18));
+  if(kind==='water')waterBall(put,p,.86,v);
+  else if(kind==='spray'){let r=.27*s.life;put('drop',pose(...p,0,0,0,r,r,1.5*r))}
+  else if(kind==='rock')put('stone',pose(...p,clockQ*3,clockQ*4,0,1.18,1.18,1.18));
   else if(kind==='rocket'){
    put('missile',facing(p,v));
    for(let j=1;j<=6;j++)put('spark',facing(add3(p,v,-.94-j*.45),v,.54-j*.06))
@@ -1354,7 +1367,7 @@ function seaTick(dt,p){
  f.delay-=dt;
  if(!f.attack&&f.delay<=0){
   let close=d<13;
-  f.attack={kind:close?'arm':'laser',time:0,point:p,index:(sea.side*=-1)>0?0:7};
+  f.attack={kind:close?'arm':'water',time:0,point:p,index:(sea.side*=-1)>0?0:7};
   f.delay+=close?1.45:1.86
  }
  let u=f.attack;if(!u)return;
@@ -1368,18 +1381,33 @@ function seaTick(dt,p){
   }
   if(u.time>=1.28)f.attack=null
  }else{
-  if(u.time>=.62&&!u.end){
-   u.origin=form.mouth;
-   let dir=norm3(delta3(u.point,u.origin)),prev=u.origin;
-   for(let j=1;j<=165;j++){
-    const next=add3(u.origin,dir,j);
-    if(next[2]<-.83||blockedShot(prev,next))break;
-    prev=next
-   }
-   u.end=prev
+  if(u.time>=.62){
+   const origin=form.at(0,4.63,-.58),v=delta3(p,origin);
+   const travel=.38+mag3(v)/39,velocity=v.map(n=>n/travel);
+   velocity[2]+=1.2*travel;
+   f.shots.push({kind:'water',p:origin,v:velocity,life:travel+.85,age:0});
+   f.attack=null
   }
-  if(u.end&&nearLine(u.origin,u.end,p,seated()?2.9:.82)){hitPlayer('被冰冻激光击中');return}
-  if(u.time>.96)f.attack=null
+ }
+}
+function waterStep(s,dt){
+ if(quest!==8){s.life=0;return false}
+ const start=s.p;
+ s.age+=dt;s.p=add3(start,s.v,dt);s.p[2]-=1.2*dt*dt;s.v[2]-=2.4*dt;
+ if(s.p[2]<-.72||blockedShot(start,s.p)||s.life<=0){
+  s.life=0;
+  for(let i=0;i<16;i++)fight.shots.push({kind:'spray',p:start,v:[si(i*2.4)*4,co(i*2.4)*4,2+4*si(i)**2],life:.43});
+  return false
+ }
+ return nearLine(start,s.p,playerPoint(),seated()?3.05:1.32)
+}
+function waterBall(put,p,r,velocity){
+ put('waterBall',pose(...p,clockQ*2,.24,0,r,r,r));
+ for(let i=0;i<10;i++){
+  const t=clockQ*4+i*2.4,k=(i/10+clockQ*2)%1,size=r*(.045+.085*(1-k));
+  let q=add3(p,[co(t),si(t),.4*si(2*t)],r*(1.02-.36*k));
+  if(velocity)q=add3(q,norm3(velocity),-k*2.4);
+  put('drop',pose(...q,0,0,0,size,size,size))
  }
 }
 function renderSea(put,program){
@@ -1400,12 +1428,9 @@ function renderSea(put,program){
  }
  put('mantle',m);
  for(let side of [-1,1]){
-  const eye=at(side*1.77,2.77,.57);
-  ball('abyss',eye,.97,1.08);
-  const look=quest===8?norm3(delta3(playerPoint(),eye)):m.slice(4,7);
-  const iris=add3(eye,look,.61);
-  ball('iris',iris,.72);ball('abyss',add3(iris,look,.54),.31,.53);
-  ball('glint',add3(add3(iris,look,.8),[0,0,.24]),.21);
+  const eye=at(side*1.72,3.17,.63);
+  put('abyss',local(m,side*1.72,3.17,.63,.64,.41,.49));
+  put('eyeGlow',local(m,side*1.72,3.42,.63,.51,.28,.345));
   for(let j=0;j<3;j++)put('fin',local(m,side*(3.25-j*.43),-.8,1.1+j*1.18,side*1.1,1.45,1.35))
  }
  put('beak',facing(mouth,m.slice(4,7)));
@@ -1422,16 +1447,7 @@ function renderSea(put,program){
  }
  if(program!==prog)return;
  let u=fight.attack;
- if(u?.kind==='laser'){
-  ball('glint',mouth,1.2*ease(u.time/.62)+.47);
-  if(u.end){
-   link('frost',u.origin,u.end,.23);link('iceRay',u.origin,u.end,.15);
-   for(let j=0;j<24;j++){
-    let p=add3(u.origin,delta3(u.end,u.origin),(j/24+u.time*2)%1);
-    ball('glint',add3(p,[.48*si(j*5),.44*co(j*5),.4*si(j)]),.21,.39)
-   }
-  }else link('frost',mouth,u.point,.033)
- }
+ if(u?.kind==='water')waterBall(put,at(0,4.63,-.58),.08+.78*ease(u.time/.62));
  for(let i=0;i<3;i++){
   let r=3+11*((clockQ*.32+i/3)%1);put('foam',pose(...pool,-.72+.012*i,clockQ*.1,0,0,r,r,1))
  }
@@ -1448,7 +1464,7 @@ function seaMeshes(belt,thorn,end,tri){
    belt(c,r*co(a),r*si(a),r*co(b),r*si(b),n*2)
   }
  }
- globe(skin,5);end('hide');globe([6,8,25,18]);end('abyss');globe([255,158,28,20]);end('iris');
+ globe(skin,5);end('hide');globe([6,8,25,18]);end('abyss');globe([255,158,28,20]);end('eyeGlow');
  globe([7,181,83,19],16,.4);
  for(let h of [-.22,0,.22])belt(mint,h?.345:.408,h-.015,h?.345:.408,h+.015);
  for(let i=0;i<8;i++)thorn(mint,i*PI/4,.407,-.1,.41,.13,.12,.02);
@@ -1470,7 +1486,7 @@ function seaMeshes(belt,thorn,end,tri){
  belt(ink,1.53,-.77,1.32,.22);belt(light,1.32,.22,1.23,.25);belt(ink,1.23,.25,0,.13);
  for(let i=0;i<16;i++)thorn(pearl,i*PI/8,1.21,.26,.74,.72,.15,.13);
  end('beak');
- belt(light,1,-.5,1,.5,10);end('frost');belt([224,255,255,20],1,-.5,1,.5,8);end('iceRay');
+ globe([20,154,255,21],22);end('waterBall');globe([127,231,255,20],4);end('drop');
  belt([130,213,218,12],.987,0,1,.05,64);end('foam')
 }
 

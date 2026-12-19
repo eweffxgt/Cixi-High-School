@@ -502,10 +502,70 @@ function collision(ax,ay,az,bx,by,bz,cx,cy,cz){
  for(let j=t;j<b;j++)for(let i=l;i<r;i++){let px=(i+.5)*.2-ax,py=(j+.5)*.2-ay,u=(px*ey-py*ex)/D,v=(py*dx-px*dy)/D;
  if(u>=-.00001&&v>=-.00001&&u+v<=1.00001){let id=i+900+(j+1320)*2000;H[id]=Math.max(H[id],az+u*(bz-az)+v*(cz-az))}}
 }
+let plumeProgram;
+function makePlumes(){
+ plumeProgram=program(`#version 300 es
+ precision highp float;
+ uniform mat4 jetPose;
+ uniform vec3 eye,front,right,up;
+ uniform vec2 lens;
+ uniform float power,time;
+ out vec2 uv;
+ flat out vec3 glow;
+ flat out float core;
+ void main(){
+  int i=gl_VertexID/6;
+  float side=i<56?-1.:1.;
+  float u=float(i%56)/55.;
+  float phase=time+side*2.731;
+  float flow=21.*u-phase*13.;
+  float flicker=sin(flow)*.07+sin(2.4*flow+side)*.04+sin(43.*u-21.*phase)*.063;
+  float extent=(1.15+4.05*power)*(1.+.04*sin(phase*19.)+.027*sin(phase*33.));
+  float shock=pow(.5+.5*cos(u*26.-phase*2.4),3.);
+  float radius=(.52+.16*power)*(1.-.7*u)*(1.+.21*shock+flicker);
+  vec3 p=vec3(side*.93,-6.455-u*extent,1.94);
+  p.xz+=u*u*vec2(.085*sin(flow)+.053*sin(phase*9.),.083*cos(flow*.73)+.048*sin(phase*12.));
+  vec3 v=(jetPose*vec4(p,1.)).xyz-eye;
+  int corner=int[6](0,1,2,2,1,3)[gl_VertexID%6];
+  uv=vec2(float(corner%2),float(corner/2))*2.-1.;
+  float depth=dot(v,front);
+  gl_Position=vec4((vec2(dot(v,right),dot(v,up))+uv*radius)*lens,depth*1.00035-.16,depth);
+  float axial=abs(dot(front,jetPose[1].xyz));
+  float strength=power*(.23+.085*power)*(1.-.55*axial*axial)*(1.-smoothstep(.15,1.,u));
+  glow=mix(vec3(.015,.39,1.),vec3(.17,.043,.93),u)*strength*(1.+flicker);
+  core=strength*(.22+1.4*shock+2.7*exp(-9.*u));
+ }`,`#version 300 es
+ precision highp float;
+ in vec2 uv;
+ flat in vec3 glow;
+ flat in float core;
+ out vec4 color;
+ void main(){
+  float d=dot(uv,uv);
+  float edge=max(0.,1.-d);
+  color=vec4(glow*edge*edge+vec3(.78,.97,1.)*core*exp(-9.*d)*edge,0.);
+ }`);
+}
+function exhaust(camera,aspect,t){
+ const p=plumeProgram;
+ if(!matrices[2]||jet.power<=.015)return;
+ const [a,b,h,az,el,bank]=camera,m=pose(0,0,0,az,el,bank);
+ g.useProgram(p);
+ const u=name=>uniformAt(p,name);
+ g.uniformMatrix4fv(u('jetPose'),false,jet.m);
+ g.uniform3f(u('eye'),a,b,h+1.68);
+ g.uniform3fv(u('right'),m.slice(0,3));g.uniform3fv(u('front'),m.slice(4,7));g.uniform3fv(u('up'),m.slice(8,11));
+ g.uniform2f(u('lens'),1/(aspect*t),1/t);
+ g.uniform1f(u('power'),jet.power);g.uniform1f(u('time'),jet.mode==='show'?jet.time:jet.air);
+ g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE);g.depthMask(false);
+ g.drawArrays(g.TRIANGLES,0,112*6);
+ g.depthMask(true);g.disable(g.BLEND);g.useProgram(prog)
+}
+
 async function load(){
  if(!g)throw Error('请启用浏览器硬件加速和 WebGL 2');
  const stage=campusLoad.stage;
- prog=program(V,F);shadow=program(V,`#version 300 es
+ makePlumes();prog=program(V,F);shadow=program(V,`#version 300 es
  precision highp float;in vec4 tint;uniform sampler2D leaves;
  void main(){if(tint.a==15.&&texture(leaves,tint.xy/255.).a<.32)discard;}`);
  sky=program(`#version 300 es
@@ -635,7 +695,7 @@ async function load(){
  worldMesh=src;hullTree=hullBVH(hullFaces);g.enableVertexAttribArray(0);g.enableVertexAttribArray(1);g.vertexAttribPointer(0,3,g.SHORT,false,10,0);g.vertexAttribPointer(1,4,g.UNSIGNED_BYTE,false,10,6);
  await stage(90,'正在准备材质与植被');
  await atlasImage.decode();
- for(const p of [prog,shadow,sky]){
+ for(const p of [prog,shadow,sky,plumeProgram]){
   if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p)||'着色器编译失败')
  }
 
@@ -726,6 +786,7 @@ function pass(refl,w,h,wet,[x,y,z,yaw,pitch,roll]){
  }
  g.uniform1f(U('breach'),quest===12?ease((drake.time-1.21)/.52):0);
  objects(prog);g.uniform1f(U('breach'),0);relics(prog);
+ if(!refl)exhaust([x,y,z,yaw,pitch,roll],a,t);
  dirty=false;
 }
 // Count only consecutive rendered frames. Pausing and standing still are not GPU load.
@@ -822,7 +883,7 @@ function parts(){
  matrices[2]=m;
  if(!seated()||walker.third&&!filming())matrices[3]=m;else matrices[10]=local(m,0,0,-.23);
  if(j.gear>.02)matrices[4]=local(m,0,0,1.56*(1-j.gear),1,1,j.gear);
- if(j.power>.05)matrices[5]=local(m,0,-6.45*(1-j.power),0,1,j.power);
+
  if(j.lift>.05)matrices[11]=local(m,0,0,1.47*(1-j.lift),1,1,j.lift)
 }
 function objects(program,isSun=false){
@@ -943,7 +1004,8 @@ function flightStep(dt){
  a+=ground*si(heading);b+=ground*co(heading);
  h=t<3?.1+58*ease(t/3):Math.min(h+travel*si(j.nose),130);
  if(Math.abs(a)>166||Math.abs(b)>232){a=clamp(a,-166,166);b=clamp(b,-232,232);heading=Math.atan2(-a,-b)}
- j.gear=1-ease(t/1.5);j.lift=1-ease((t-2)/1.4);j.power=ease((t-2)/1.6);
+ j.gear=1-ease(t/1.5);j.lift=1-ease((t-2)/1.4);const demand=throttle>0?1:throttle<0?.29:.48+.23*clamp((j.speed-8)/56);
+ j.power=mix(j.power,ease((t-1.6)/1.36)*mix(.96,demand,ease((t-3)/.95)),1-Math.exp(-dt*6.5));
  plane(a,b,h,heading,j.nose,roll)
 }
 function interact(){

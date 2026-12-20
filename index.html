@@ -1214,7 +1214,7 @@ function makeRelics(){
  belt(bone,.18,-1,.18,.64,10);belt(flare,.18,.64,0,1.24,10);belt(lava,0,-1.4,.18,-1,10);
  for(let i=0;i<4;i++)thorn(iron,i*PI/2,.17,-.55,.5,-1.06,.24,.055);
  end('missile');
- storyMeshes(belt,end);buildWalker(tri,end);
+ storyMeshes(belt,end,tri);buildWalker(tri,end);
  dragonMeshes(belt,thorn,end,tri);
  seaMeshes(belt,thorn,end,tri);
  beastVAO=g.createVertexArray();g.bindVertexArray(beastVAO);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());
@@ -2236,7 +2236,126 @@ function studentAt(put,a,b,h,az,size,wave,tilt){
   put('studentLeg',body(d*.119,0,d*.045));put('studentArm',body(d*.355,.58,d===1?wave:0))
  }
 }
-function storyMeshes(belt,end){
+const TITAN=3;
+function sculptThunder(tri,end){
+ const skin=[193,121,84],warm=[202,131,90],shadow=[126,66,50],dark=[61,34,32],hair=[212,219,229],light=[255,248,219],deep=[121,135,161],gold=[245,175,53],blue=[44,55,96];
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ function grid(n,m,point,color){
+  let prev;
+  for(let i=0;i<=m;i++){
+   const row=[];
+   for(let j=0;j<=n;j++){
+    const p=point(j/n,i/m);row.push(p);
+    if(i&&j){
+     const c=typeof color==='function'?color((j-.5)/n,(i-.5)/m):color;
+     tri([...c,0],prev[j-1],prev[j],p,prev[j-1],p,row[j-1])
+    }
+   }prev=row
+  }
+ }
+ function oval(c,x,y,z,w,d,h,tilt=0){
+  grid(18,10,(u,v)=>{
+   const a=2*PI*u,b=PI*(v-.5),l=w*co(b)*si(a);
+   return [x+l,y-d*co(b)*co(a),z+h*si(b)+tilt*l]
+  },c)
+ }
+ // Sweep tapered sections through a Catmull-Rom spine. Transport the frame along each curl.
+ function lock(c,path,flute=false){
+  const m=(path.length-1)*4;
+  function sample(t){
+   const f=clamp(t)*(path.length-1),i=Math.min(path.length-2,Math.floor(f)),k=f-i;
+   return path[i].map((b,j)=>{
+    const a=path[Math.max(0,i-1)][j],d=path[Math.min(path.length-1,i+2)][j],e=path[i+1][j];
+    return b+.5*k*(e-a+k*(2*a-5*b+4*e-d+k*(3*b-a-3*e+d)))
+   })
+  }
+  let axis=[0,1,0],p,r,b;
+  grid(flute?16:9,m,(u,v)=>{
+   if(!u){
+    p=sample(v);
+    const t=norm3(delta3(sample(v+.002),sample(v-.002)).slice(0,3));
+    if(Math.abs(t[1])>.98&&!v)axis=[1,0,0];
+    r=norm3(cross(axis,t));axis=norm3(cross(t,r));b=axis
+   }
+   const a=2*PI*u+v*1.3,w=Math.max(.012,p[3])*(flute?1+.075*co(4*a-4*v):1);
+   return r.map((l,i)=>p[i]+w*(l*co(a)+b[i]*si(a)))
+  },flute?(u,v)=>c.map(q=>q*(.88+.11*co(8*PI*u+1.2*v))):c)
+ }
+ function loft(c,rows,shape){
+  grid(64,rows.length-1,(u,v)=>{
+   const [z,w,d,y]=rows[Math.round(v*(rows.length-1))],x=w*si(u*2*PI),f=co(u*2*PI);
+   return [x,y-d*f-(shape&&f>0?shape(Math.abs(x),z)*f:0),z]
+  },c)
+ }
+ // Forehead, eye sockets, cheek bones and squared jaw.
+ const rows=[];
+ for(let i=0;i<=44;i++){
+  const z=45+i*.4,q=(z-54)/9.3;
+  rows.push([z,7.23*Math.pow(1-q*q,.34),6.6*Math.pow(1-q*q,.43),-3])
+ }
+ loft(skin,rows,(x,z)=>{
+  const g=(a,b,w,h)=>Math.exp(-(((x-a)/w)**2+((z-b)/h)**2));
+  return .88*g(2.6,56+.23*x,3,.8)-.55*g(3,55,2,.75)+.97*g(4,53.35,2.4,1.1)+.72*g(0,51,3.8,1.5)+.46*g(0,56,.75,2)
+ });
+ oval(hair,0,-8.6,45,2.4,1.3,4.2);
+ oval(deep,0,1,55,8.8,7.8,9.7);
+ loft(warm,[[51.6,.52,.45,-10.65],[52,1.12,1.04,-10.55],[52.6,.93,1.36,-10.32],[55,.66,.85,-9.6],[56.6,.9,.42,-9.5]]);
+ oval(dark,0,-10,49.85,2.65,.43,.48);
+ oval(shadow,0,-10.22,49.55,1.8,.37,.31);
+ for(const d of [-1,1]){
+  const line=(c,...p)=>lock(c,p.map(([x,...q])=>[d*x,...q]));
+  oval(skin,d*.98,-10.3,52,.73,.77,.53);
+  oval(dark,d*.85,-10.98,51.83,.41,.19,.18);
+  oval(dark,d*2.85,-8.97,55,2.05,.51,.73,d*.13);
+  oval([255,179,49],d*2.84,-9.24,55,1.57,.48,.48,d*.14);
+  oval(light,d*2.66,-9.64,55,.51,.23,.49);
+  line(warm,[1,-9.5,54.8,.04],[2.5,-9.46,54.34,.16],[4,-8.92,54.55,.14],[5,-8,55,.02]);
+  line(hair,[.27,-10,55.55,.09],[1.6,-10,55.84,.5],[3.85,-9.35,56.67,.6],[5.9,-7.7,56.42,.09]);
+  line(light,[.45,-10.34,55.65,.03],[2,-10.37,56.13,.14],[4,-9.68,56.95,.13],[6,-7.9,56.8,.02]);
+  for(let i=0;i<3;i++)line(shadow,[.18,-9.9,56.75,.026],[.55+i*.43,-9.67,57.4,.066],[1.7+i*.62,-9.13,57.86,.01]);
+  for(let i=0;i<8;i++){
+   const x=i*.89;
+   lock(i%2?hair:light,[[d*x,-8+x*.19,59-.14*x,.69],[d*(x+1),-7+x*.22,62.6-.42*x,1.56],[d*(x+2),-4,64-.51*x,1.52],[d*(x+2),1,62-.5*x,1.1],[d*x,4,58,.15]],true)
+  }
+  for(let i=0;i<8;i++){
+   const y=-6.1+i*1.57,h=58+si(i*1.7)*1.8;
+   lock(i%2?hair:[180,193,213],[[d*6,y,h,1],[d*8,y,h-2,1.56],[d*7.6,y-1,h-5,1.54],[d*9,y,h-8,1.49],[d*8,y-1,h-11,1.14],[d*9.7,y-.7,h-13,.63],[d*10,y,h-12,.05]],true)
+  }
+  for(let i=0;i<7;i++){
+   const x=.52+i*.91,y=-9.45+.063*x*x,z=40+x*.98+.62*si(i*4);
+   lock(i%2?hair:[188,199,215],[[d*x,y+.5,49.3+.64*x,.73],[d*(x+.47),y-.23,48+.35*x,1.1],[d*x,y-.6,46+.46*x,1.03],[d*(x+.8),y-.5,z+1.6,.83],[d*(x+.2),y-.65,z,.53],[d*(x-.35),y-.8,z+.5,.04]],true)
+  }
+  for(let i=0;i<3;i++)lock(i===0?light:hair,[[d*.1,-10.48,51.38-i*.34,.21],[d*1.51,-10.76,51.13-i*.37,.55],[d*3.1,-10.28,50.48-i*.43,.5],[d*4.6,-9.54,50.43-i*.52,.31],[d*5,-9,51-i*.7,.02]],true);
+  line(gold,[0,-9,58.4,.23],[3,-8.9,59,.29],[6,-7.4,59.7,.28],[8,-4,60,.2]);
+  for(let i=0;i<6;i++)for(let k of [-1,1]){
+   const x=i*1.13+.42,y=-9.24+.05*x*x,z=58.55+x*.18;
+   line(k>0?gold:[199,120,31],[x,y,z,.06],[x+.61,y+.04*x,z+k*.48,.36],[x+1.44,y+.14*x,z+k*.96+.24,.01])
+  }
+ }
+ oval(gold,0,-9.15,58.7,.68,.45,.95);oval([33,103,145],0,-9.51,58.72,.39,.2,.6);
+ end('thunderFace');
+ loft(skin,[[24,10,6,0],[28,10,6.6,0],[33,11,7,0],[39,15,7.4,0],[42,15,6.8,0],[44,12,6,0],[46,6,5,0],[51,5,4,0]]);
+ for(const d of [-1,1]){
+  oval(warm,d*6.05,-5.75,40.5,6.4,3.1,4.12,d*.09);
+  oval(skin,d*8,0,44.1,7,5,2.25,-d*.35);
+  for(let i=0;i<3;i++){
+   oval(warm,d*2.42,-6.5+i*.1,35.9-3.1*i,2.54,1.68,1.96,d*.09);
+   oval(skin,d*(8.1-i*.61),-4.9,36-i*2.62,3.3,1.68,1.48,d*.58)
+  }
+ }
+ for(let j=-4;j<=4;j++){
+  const k=j*.67;
+  lock(Math.abs(j)===4?gold:j%2?blue:[66,77,125],[[12+k,-3,44,.68],[9+k,-8.94,41,.68],[4+k,-9.1,37.5,.68],[-3+k,-8.52,32,.68],[-8+k*.68,-6.2,27.3,.57],[-9+k*.38,-3.3,25,.45]])
+ }
+ loft(blue,[[8,14,9,0],[26,11,7,0]]);
+ loft(gold,[[25,11.4,8,0],[25.4,11.7,8.3,0],[27.5,11.4,8.2,0],[28,10,6.6,0]]);
+ oval(gold,0,-8.1,26.5,2.6,.66,2.48);oval(blue,0,-8.67,26.5,1.83,.32,1.8);
+ lock(gold,[[.8,-9,28,.06],[-.61,-9,26.44,.32],[.55,-9,26.56,.32],[-.82,-9,25,.03]]);
+ end('thunderTorso')
+}
+
+function storyMeshes(belt,end,tri){
+ sculptThunder(tri,end);
  for(const [name,c] of Object.entries({bronze:[191,115,74],shade:[115,60,44],marble:[241,238,222],silver:[155,168,188],robe:[52,57,104],golden:[255,184,39],sunlit:[255,242,134,20],lightOrb:[255,255,255,20],darkEye:[41,32,49]})){
   for(let i=0;i<12;i++){
    const a=PI*(i/12-.5),b=a+PI/12;
@@ -2255,15 +2374,19 @@ function storyDraw(put){
   return
  }
  const white=s.mode!=='rise',rise=white?1:ease(t/4.4),lift=white?0:ease((t-5.3)/2);
- const cx=white?0:CX,cy=white?0:CY+31,cz=white?0:-66*(1-rise);
+ const cx=white?0:CX,cy=white?0:CY+56,cz=white?0:-66*(1-rise);
+ const render=put;
+ put=(name,m)=>{
+  for(let i=0;i<12;i++)m[i]*=TITAN;
+  m[12]=cx+(m[12]-cx)*TITAN;m[13]=cy+(m[13]-cy)*TITAN;m[14]*=TITAN;
+  render(name,m)
+ };
  function ball(m,a,b,h,r,d=r,v=r,p=0,roll=0){put(m,pose(cx+a,cy+b,cz+h,0,p,roll,r,d,v))}
  function rod(m,a,b,r){
   const [u,v,w]=delta3(b,a),len=Math.hypot(u,v,w);
   put(m,pose(cx+a[0]+u/2,cy+a[1]+v/2,cz+a[2]+w/2,Math.atan2(u,v),Math.atan2(w,Math.hypot(u,v)),0,r,len*.5+r*.45,r))
  }
- ball('robe',0,2,19,14,9,15);ball('bronze',0,0,35,15,8,15);
- ball('golden',0,-.8,27,13.6,8.5,2);
- ball('robe',0,-6,36,4,3,18,0,.78);
+ put('thunderTorso',pose(cx,cy,cz));
  for(const d of [-1,1]){
   if(white){
    const knee=[d*7,-2,-1],ankle=[d*8,1,-17];
@@ -2272,13 +2395,21 @@ function storyDraw(put){
    ball('robe',d*8,-2,-18,3.9,6.7,2.4);
    for(let j=0;j<4;j++)rod('robe',[d*(1+j*2.7),-5,26],[d*(1+j*3.6),-4,9+j*.75],2.65)
   }
-  ball('bronze',d*7,-4,40,8,5,5);
+
   const reach=white?1:ease((t-(d>0?.25:1))/2.4),up=d<0?lift:0;
   const shoulder=[14*d,0,41],elbow=[(20+3*reach)*d,-5,white?30:37-9*reach+14*up];
   const palm=[(white?22:21+2*reach)*d,white?-14:-15,white?42:Math.max(1.7-cz,31-14*reach+48*up)];
-  ball('bronze',...shoulder,5.5);rod('bronze',shoulder,elbow,4.35);rod('bronze',elbow,palm,3.55);
+  ball('bronze',...shoulder,5.65,5.35,5.17);
+  const limb=(a,b,t,y=0)=>a.map((v,i)=>mix(v,b[i],t)+(i===1?y:0));
+  rod('bronze',shoulder,elbow,3.81);
+  rod('bronze',limb(shoulder,elbow,.19,-2),limb(shoulder,elbow,.91,-1.7),3.37);
+  rod('bronze',limb(shoulder,elbow,.24,2),limb(shoulder,elbow,.88,1.8),3.21);
+  ball('bronze',...elbow,3.4);rod('bronze',elbow,palm,3.26);
+  rod('bronze',limb(elbow,palm,.04,-.56),limb(elbow,palm,.63,-.65),3.85);
   const cuff=elbow.map((q,i)=>mix(q,palm[i],.77));
-  ball('golden',...cuff,4.24,4.1,3.6);
+  rod('golden',limb(elbow,palm,.62),limb(elbow,palm,.9),4.16);
+  ball('robe',...cuff,4.24,4.18,1.29);
+  ball('sunlit',cuff[0],cuff[1]-4.13,cuff[2],.72,.38,.84);
   ball('bronze',...palm,4.35,3.2,3.25);
   for(let j=0;j<4;j++){
    const a=palm[0]+(j-1.5)*1.76;
@@ -2286,25 +2417,9 @@ function storyDraw(put){
   }
   rod('bronze',palm,[palm[0]-d*4,palm[1]-2,palm[2]+2],1.25)
  }
- const nod=white?0:ease((t-3.1)/1.4);
- const face=white?0:2.6*nod;
- ball('silver',0,1,55,10,8,10);
- ball('bronze',face,-3,54,7.8,6.6,9);
- for(const d of [-1,1]){
-  ball('shade',face+d*3,-9,55,2.48,.81,1.22);
-  ball('sunlit',face+d*3,-9.78,55+.32*nod,1.35,.38,.49);
-  ball('marble',face+d*3,-9.9,56.35,2.91,.73,.61,0,-d*.24);
-  ball('marble',face+d*2,-10,50,2.9,1,1,0,d*.25);
-  for(let i=0;i<6;i++){
-   ball(i%2?'marble':'silver',face+d*(7.5+.72*si(i*1.7)),-3-i*.5,58-i*2.2,2.3,2.3,3.3);
-   ball('golden',face+d*(i+1)*1.38,-8+i*.49,59+i*.65,1.34,.57,.6,0,-d*.66)
-  }
- }
- for(let i=-5;i<=5;i++){
-  ball('marble',face+i*1.43,-5,61.3-Math.abs(i)*.45,2,2.7,2.75);
-  ball(i%2?'marble':'silver',face+i*1.15,-7.4,46+Math.abs(i)*.55,1.85,2.25,6.4-Math.abs(i)*.57,0,-i*.055)
- }
- ball('bronze',face,-9.8,53.35,1.18,1.46,2.23);
+ const turn=white?0:ease((t-3.1)/1.65);
+ const head=pose(cx,cy-3,cz+54,-turn*.51,-turn*.14);
+ put('thunderFace',local(head,0,3,-54));
  if(white){
   studentAt(put,22,-15,44,PI,5.1,2.4+.3*si(t*4),.15);
   for(let i=0;i<22;i++){
@@ -2345,31 +2460,31 @@ function storyTick(dt){
  }else if(s.mode==='rise'){
   $('trophy').hidden=t>2;
   const u=ease((t-1)/5.5);
-  plane(CX-48+89*u,CY-23,42+22*u,1.32,.19,.28);
-  view(CX+66-42*u,CY-103+22*u,46+14*u,CX,CY+15,29+27*u+9*ease((t-6)/2));
+  plane(CX-64+125*u,CY-28,51+131*u,1.32,.19,.28);
+  view(CX+81-62*u,CY-161+22*u,42+90*u,CX,CY+36,54+71*u+39*ease((t-6)/2));
   veil.opacity=ease((t-8.6)/1.8);
   if(t>=10.4){
-   scene('choice');Object.assign(s,{px:0,py:-74,cool:0,fail:0});storyTick(0)
+   scene('choice');Object.assign(s,{px:0,py:-164,cool:0,fail:0});storyTick(0)
   }
  }else if(s.mode==='choice'){
   veil.opacity=1-ease(t/1.1);
   const side=strafe+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft));
   const f=forward+Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown));
-  s.px=clamp(s.px+side*dt*16,-31,31);
-  const a=s.px,h=53-5*ease(Math.abs(a)/19);
-  s.py=clamp(s.py+dt*f*19,-105,-18-7*ease(Math.abs(a)/19));
-  const b=s.py;
-  plane(a,b,h,0,0,.24*side);jet.power=.4+.53*Math.max(0,f);
-  view(a*.87,b-29,h+14,a*.87,b+34,h+2);
+  s.px=clamp(s.px+side*dt*44,-31*TITAN,31*TITAN);
+  const a=s.px/TITAN,h=54-6*ease(Math.abs(a)/19);
+  s.py=clamp(s.py+dt*f*43,-240,-(13.6+7.1*ease(Math.abs(a)/19))*TITAN);
+  const b=s.py/TITAN;
+  plane(s.px,s.py,h*TITAN,0,0,.24*side);jet.power=.4+.53*Math.max(0,f);
+  view(s.px*.93,s.py-35,h*TITAN+15,s.px*.93,s.py+28,h*TITAN+6);
   s.cool-=dt;s.fail-=dt;
   if((keys.KeyQ||s.tap)&&s.cool<=0){s.tap=false;
    s.cool=.09;s.fail=1.6;
-   fight.shots.push({kind:'gun',p:[a,b+8,h],v:[0,1,0]})
+   fight.shots.push({kind:'gun',p:[s.px,s.py+8,h*TITAN],v:[0,1,0]})
   }
   for(const shot of fight.shots)shot.p[1]+=dt*130;
-  fight.shots=fight.shots.filter(o=>o.p[1]<-9);
+  fight.shots=fight.shots.filter(o=>o.p[1]<-9*TITAN);
   say('巨人　·　你只能选一个',s.fail>0?'子弹无效':(touch?'摇杆左右对准，上推飞向目标':'A / D 左右对准　 W 前进　 S 后退　 Q 开火')+'　｜　左 · 金钥匙　 右 · 同学');
-  if((Math.abs(a)<6&&b>=-19)||(Math.abs(Math.abs(a)-22)<5&&b>=-26)){
+  if((Math.abs(a)<6&&b>=-15.3)||(Math.abs(Math.abs(a)-22)<5&&b>=-21.7)){
    s.outcome=Math.abs(a)<6?'face':a>0?'friend':'key';
    scene('end');veil.opacity=1;fight.shots=[]
   }

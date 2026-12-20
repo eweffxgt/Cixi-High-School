@@ -2257,6 +2257,39 @@ function studentAt(put,a,b,h,az,size,wave,tilt){
   put('studentLeg',body(d*.119,0,d*.045));put('studentArm',body(d*.355,.58,d===1?wave:0))
  }
 }
+function makeLeaveSlip(tri,end){
+ const paper=[255,215,73,20],ink=[74,46,16,20],seal=[202,46,32,20];
+ const point=(x,z,y=0)=>[x,y,z];
+ function rect(c,x,z,w,h,y=-.04){
+  const A=point(x,z,y),B=point(x+w,z,y),C=point(x+w,z+h,y),D=point(x,z+h,y);
+  tri(c,A,B,C,A,C,D)
+ }
+ rect(paper,-4,0,8,9,0);rect(paper,-4,9,6.45,1.55,0);
+ tri([230,160,40,20],point(2.45,9),point(4,9),point(2.45,10.55));
+ tri([255,246,170,20],point(2.45,10.55),point(.9,9,-.15),point(2.45,9,-.11));
+ const canvas=document.createElement('canvas');canvas.width=108;canvas.height=36;
+ const ctx=canvas.getContext('2d');ctx.font='bold 34px Microsoft YaHei, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText('请假条',54,18);
+ const pix=ctx.getImageData(0,0,108,36).data;
+ for(let j=0;j<36;j++){
+  let start=-1;
+  for(let i=0;i<=108;i++){
+   if(i<108&&pix[(108*j+i)*4+3]>100){if(start<0)start=i}
+   else if(start>=0){rect(ink,(start-54)*.054,6.84+(35-j)*.054,(i-start)*.054,.054);start=-1}
+  }
+ }
+ rect(ink,-3.35,6.55,6.7,.1);
+ for(let j=0;j<4;j++)rect([156,107,31,20],-3.18,5.55-j*1.03,j===3?3.7:6.36,.068);
+ for(let j=0;j<36;j++){
+  const p=(n,r)=>point(2.05+r*co(n*PI/18),2.48+r*si(n*PI/18),-.08);
+  tri(seal,p(j,.97),p(j+1,.97),p(j+1,.79),p(j,.97),p(j+1,.79),p(j,.79));
+  if(j<10){
+   const q=n=>point(2.05+(n%2?.24:.57)*si(n*PI/5),2.48+(n%2?.24:.57)*co(n*PI/5),-.09);
+   tri(seal,point(2.05,2.48,-.09),q(j+1),q(j))
+  }
+ }
+ end('leaveSlip')
+}
 const TITAN=3;
 function sculptThunder(tri,end){
  const skin=[32,142,148,32],warm=[43,157,157,32],shadow=[15,77,85],dark=[6,36,49],hair=[212,219,229],light=[255,248,219],deep=[121,135,161],blue=[44,55,96];
@@ -2393,7 +2426,7 @@ function sculptThunder(tri,end){
 }
 
 function storyMeshes(belt,end,tri){
- sculptThunder(tri,end);
+ sculptThunder(tri,end);makeLeaveSlip(tri,end);
  for(const [name,c] of Object.entries({bronze:[36,148,150,33],shade:[115,60,44],marble:[241,238,222],silver:[155,168,188],robe:[52,57,104],golden:[255,184,39],sunlit:[255,242,134,20],lightOrb:[255,255,255,20],darkEye:[41,32,49]})){
   for(let i=0;i<12;i++){
    const a=PI*(i/12-.5),b=a+PI/12;
@@ -2472,11 +2505,7 @@ function storyDraw(put){
  }
  if(white){
   studentAt(put,22,-15,44,PI,5.1,2.4+.3*si(t*4),.15);
-  for(let i=0;i<22;i++){
-   const k=i*PI/11;ball('golden',-22+3.1*co(k),-18,51+3.1*si(k),.82)
-  }
-  rod('golden',[-22,-18,48],[-22,-18,39],.85);
-  for(let i=0;i<2;i++)rod('golden',[-22,-18,39+i*2.4],[-18.9,-18,39+i*2.4],.76)
+  put('leaveSlip',pose(-22,-18.45,43,0,.045,-.045+.018*si(t*1.6)));
  }else if(t>7.2){
   const r=.2+ease((t-7.2)/2.8)*35;
   ball('lightOrb',-22,-18,76,r)
@@ -2537,7 +2566,7 @@ function storyTick(dt){
   else if(t<3.6)say('巨人','你只能选一个');
   else if(!$('story').hidden)say('','');
   if((Math.abs(a)<6&&b>=-15.3)||(Math.abs(Math.abs(a)-22)<5&&b>=-21.7)){
-   s.outcome=Math.abs(a)<6?'face':a>0?'friend':'key';
+   s.outcome=Math.abs(a)<6?'face':a>0?'friend':'leave';
    scene('end');veil.opacity=1;fight.shots=[]
   }
  }else if(s.mode==='end'){
@@ -2550,7 +2579,7 @@ function storyTick(dt){
    jet.m=jet.xyz=null;jet.power=0;uiMode('idle');scene('');jump(friend?0:1);
    s.met=s.heard=true;s.gone=!friend;s.npc=[x+1.1,y+3.4];
    drake.time=8;questDisplay();s.msg=4;
-   say(friend?'同学':'校门外',friend?'你把我带回来了。谢谢你。':'钥匙消失了。只有你一个人回到了校门外。')
+   say(friend?'同学':'校门外',friend?'你把我带回来了。谢谢你。':'你拿着请假条，独自回到了校门外。')
   }
  }
 }

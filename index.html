@@ -2221,20 +2221,146 @@ function drawWalker(put){
 
 const companion={action:0,path:[],wait:0,walk:0,az:0,phase:0,stuck:0};
 const behavior=['停留','跟随','自由'];
-const chatter=[
- '石碑上的字，傍晚从桥上看最清楚。','出了这道门，回头还看得见我们吗？',
- '从旗杆这里看，行政楼刚好在正中间。','听，楼上又有人搬椅子了。今天明明没课。',
- '艺术馆排练的时候，在这边也能听到琴声。','体育馆关灯以后，偶尔还能听到篮球落地。',
- '荷花池的亭子倒映在水里。你数过水里的柱子吗？','走快一点，说不定还赶得上刚出锅的饭。',
- '熄灯后的脚步声，总是在我门口停下来。','跑完一圈再回来，我帮你计时。',
- '在这里说句话，回声好像比别处慢一拍。','我经常来这个亭子，坐在这里能看见两边的教室。'
-];
+const chatter={
+ '校训广场':[
+  '你站在石碑这头，我去那头。咱俩一起念，看看谁先念完。',
+  '我第一次来，也是站在这儿等人。那天书包重得我直换肩。',
+  '刚才石碑上那一行，写的是你的名字。你一转身又变回去了。',
+  '走哪座桥？我习惯走左边，能看见艺术馆的台阶。',
+  '我喜欢放学后来这儿坐一会儿。等人都走光了，风就大了。',
+  '那声“来寻找我吧”，你听着像是从哪边传来的？我听见的是脚底下。'
+ ],
+ '校门外':[
+  '以前我总算着最后一分钟进门。有一次跑丢了一只鞋。',
+  '从这儿往里看，两座石桥倒像一对弯眉毛。',
+  '你刚才出门的时候，门卫数了三个人。咱俩后面还有谁？',
+  '走，陪我往前挪两步。站在门口总觉得要被检查校牌。',
+  '等放学的人潮一散，这条路突然就宽了好多。',
+  '我试过一直往外走。走到天黑，抬头还是这扇门。'
+ ],
+ '国旗广场':[
+  '你沿着地上的深色方框走一圈试试。小时候我总把这儿当跳房子。',
+  '早操排队，我站最后一排。前面一动，我就跟着动。',
+  '旗杆的影子扫过我脚尖时，我听见地下有人喊了声“到”。',
+  '草坪晒热以后有股青草味。刚割过草的时候最明显。',
+  '从这儿看行政楼，正中间那排窗户好亮。',
+  '昨天集合，老师让最后一排往前走。我回头看了一眼，后面又多了一排。'
+ ],
+ '教学楼':[
+  '我坐过靠走廊的那一桌。老师还没进门，我就能听出是哪一位。',
+  '拱窗底下背书最舒服，下午有一小块阴凉。',
+  '楼上拖椅子的声音从左到右，刚好跟着咱们的脚步。你停一下试试。',
+  '下课铃一响，这几栋楼之间全是人。想逆着走可费劲了。',
+  '你喜欢靠窗还是靠门？靠窗看得见树，靠门能早一步去食堂。',
+  '值日表上有个名字，每次擦掉，第二天又会写在我下面。'
+ ],
+ '艺术馆':[
+  '从侧面看这排窗，像不像竖起来的琴键？',
+  '我来听排练时，最喜欢开场前大家各自试音的那几分钟。',
+  '有一回我在门外哼错了一个音。里面那架锁着的钢琴，替我改过来了。',
+  '站在台阶上往桥那边看，能瞧见河道绕过去。',
+  '要是让你上台表演，你准备唱什么？我可以在台下帮你打拍子。',
+  '谢幕的时候我数过，台上七个人，幕布上有八个影子。'
+ ],
+ '体育馆':[
+  '那边的台阶视野特别好，能一直看到操场看台。',
+  '我投篮习惯先拍两下球。笑什么？这叫仪式感。',
+  '球都抱在怀里了，身后却又响了一下。咚。',
+  '体育课碰上下雨，大家都抢着往馆里跑。',
+  '隔着铁丝网看球，小心别把手指卡进去。我吃过亏。',
+  '昨晚馆里没开灯，记分牌却亮着。每过一个人，客队就加一分。'
+ ],
+ '荷花池':[
+  '石板路拐来拐去的，走慢点。我想看看荷叶下面有没有鱼。',
+  '坐在亭子里听雨，一片荷叶接满了水，就哗啦一下倒给下一片。',
+  '刚才我抬手的时候，水里的我还没动。现在我不敢看它了。',
+  '去木看台那边吧。从那里看，亭子好像浮在水面上。',
+  '你看假山旁边那片水，一点风都没有，倒影特别清楚。',
+  '水里的亭子多了一根柱子。等等……那根柱子在往岸上走。'
+ ],
+ '食堂':[
+  '要是还能赶上刚出锅的那一盘，今天就算没白跑。',
+  '我端着汤的时候走得特别稳。你可别突然叫我。',
+  '刚才窗口里递出来三双筷子。我说只要两双，里面的人让我再数数。',
+  '外面草地上那几条石板，我一步正好能跨一格。',
+  '每次纠结吃什么，最后还是跟着最长的队伍走。',
+  '有个窗口只在熄灯后开。里面的人总问我，今天想忘掉哪件事。'
+ ],
+ '学生宿舍':[
+  '我们寝室最早响的那个闹钟，能叫醒除了主人以外的所有人。',
+  '从宿舍往球场看，有时候一眼就能认出同班同学跑步的姿势。',
+  '熄灯以后，脚步声总停在我门口。昨天门外的人用我的声音问，睡了吗？',
+  '这里树多，夏天一开窗，蝉声比聊天声还响。',
+  '我上铺翻身的时候，床板会响两下。听久了倒挺安心的。',
+  '我们寝室有张空床。每次查寝，那边都有人比我先答到。'
+ ],
+ '田径场':[
+  '要不要跑一圈？我在这儿帮你计时。先说好，可别抄近路。',
+  '看台顶上那一排白色的尖角，远看像一串帆。',
+  '有次我跑到一半鞋带松了。停下来系鞋带时，自己的脚步声还在往前跑。',
+  '从这个球门踢到对面，你觉得得踢几脚？',
+  '跑弯道记得留点力气。最后那条直道，看着短，真跑起来可长了。',
+  '我趴在草地上听过。球场正中间，有东西在打呼噜。'
+ ],
+ '下沉广场':[
+  '这圈台阶坐满人，一定很像个露天剧场。',
+  '站在最下面看行政楼，感觉它又高了几层。',
+  '我冲地下室喊了声“喂”。回声问我，怎么才来？',
+  '我们一人走一边，看谁先绕到中间。',
+  '这儿背风。冬天晒太阳，我最喜欢坐中间那一级。',
+  '下来的时候我数了十二级。往上走，怎么多了一级？'
+ ],
+ '教学楼间亭子':[
+  '坐这儿能同时看见两边教室。老师从哪边来都藏不住。',
+  '这亭子比看起来凉快。你站到柱子旁边，风正好从那里过。',
+  '那天我在这里捡到一张纸，写着“别让他跟着你”。字迹跟我的一模一样。',
+  '花坛边上那条小路，刚下过雨的时候有股泥土味。',
+  '你要是想歇一会儿，我就在这儿陪你。',
+  '柱子背后有一道刻痕。每次有人离开亭子，它就往上长一点。'
+ ],
+ '两馆之间':[
+  '我通常在这道拱门下等人。琴声停了，球赛差不多也该散场了。',
+  '从这边去体育馆近一点。往另一头走，就能看到艺术馆的台阶。',
+  '刚见面时我认错了人。可你连停下来听我说话的位置，都跟他一样。',
+  '听，风穿过拱门的时候会吹口哨。我学了好久都没学会。',
+  '你来得刚好。我正想找个人一起去桥上走走。',
+  '我刚才明明想说“快走”，嘴里出来的却是“来寻找我吧”。'
+ ]
+};
+const bossTalk={
+ 3:['巨蠕把头转过来了！看它的嘴，咱俩谁离得近，它就盯着谁。','别往巨蠕嘴边靠。它那几圈牙，合起来一点缝都不留。','你听见巨蠕磨牙了吗？地下还有个声音，跟它磨得一模一样。','巨蠕吐出的石头冲得很快。等石头离开它的嘴，再往旁边跑。','巨蠕钻出来的坑里有人在喊我的名字。你也听见了吗？','巨蠕要是盯上我，你就拉开距离，找机会打它。'],
+ 8:['海妖的眼睛在转。离它近的那个人，先看好脚下的触手。','海妖把触手举起来了就往外撤，别在池边站着。','海妖冒出来以后，水里的倒影还坐在亭子里。它在冲咱们招手。','海妖的水球来得很快，躲开一颗先别停。','我数了好几遍海妖的触手。水底下好像还有一只手，在往下拽它。','看海妖身边聚起来的水，水球就是从那儿飞出来的。'],
+ 13:['绿龙在往下压！它一低头，咱们就分开跑。','绿龙喷火前会盯住一处。等它瞄准，再横着躲。','绿龙刚飞过楼顶，地上那道影子却朝反方向去了。','别光看绿龙的翅膀，盯着它的头，火会从那边过来。','绿龙每吼一声，行政楼后面就有人笑一声。我听得很清楚。','绿龙要是追你，我就往另一边跑。咱俩可别挤进同一道火里。']
+};
+// Keep a separate shuffled pair of queues per place. Every third line is uncanny.
+const conversations=new Map();
 function localLine(){
  const [a,b]=tale.npc;
- if(Math.hypot(a-X(178),b-Y(701))<11)return '从体育馆到艺术馆，穿过这道拱门就到了。我通常在这儿等人。';
- let best=Infinity,idx=0;
- sites.forEach(([,u,v],i)=>{const r=Math.hypot(a-X(u),b-Y(v));if(r<best){best=r;idx=i}});
- return chatter[idx]
+ let key=quest,bank=bossTalk[key];
+ if(!bank){
+  key='两馆之间';
+  if(Math.hypot(a-X(178),b-Y(701))>=11){
+   let best=Infinity;
+   for(const [name,u,v] of sites){
+    const r=Math.hypot(a-X(u),b-Y(v));
+    if(r<best){best=r;key=name}
+   }
+  }
+  bank=chatter[key]
+ }
+ let state=conversations.get(key);
+ if(!state){state={count:0,plain:[],odd:[]};conversations.set(key,state)}
+ const odd=!bossTalk[key]&&++state.count%3===0;
+ const queue=odd?state.odd:state.plain;
+ if(!queue.length){
+  queue.push(...bank.filter((_,i)=>bossTalk[key]||(i%3===2)===odd));
+  for(let i=queue.length-1;i>0;i--){
+   const j=Math.floor(Math.random()*(i+1));
+   [queue[i],queue[j]]=[queue[j],queue[i]]
+  }
+  if(queue.at(-1)===state.last)queue.reverse()
+ }
+ return state.last=queue.pop()
 }
 function npcPoint(){const [a,b]=tale.npc;return [a,b,floorAt(a,b)+1.08]}
 function closestToBoss(origin){
@@ -2282,9 +2408,10 @@ function npcButtons(){
 }
 function npcSpeak(){
  if(npcNearby()){
-  if(!tale.met){tale.heard=true;meet();return}
-  tale.msg=4.2;
-  say('同学',livingBoss()?'小心！它会先盯上离它更近的人。':localLine())
+  if(!tale.met&&!livingBoss()){tale.heard=true;meet();return}
+  const text=localLine();
+  tale.msg=Math.max(4.2,text.length*.145);
+  say('同学',text)
  }else if(atCall()){
   tale.heard=true;tale.msg=4;say('远处传来神秘的声音','“来寻找我吧”')
  }
@@ -2308,7 +2435,7 @@ function companionTick(dt){
   }
   while(c.path.length&&Math.hypot(c.path[0][0]-a,c.path[0][1]-b)<.21)c.path.shift();
   if(!seated()&&rangeQ(n)<1.9){c.path=[];c.stuck=0;if(old)dirty=true;return}
-  goal=c.path[0];speed=clamp(3.2+c.path.length*.48,3.8,10)
+  goal=c.path[0];speed=clamp(2.35+c.path.length*.14,2.5,6.2)
  }else{
   c.anchor??=n.slice();
   c.wait-=dt;
@@ -2332,6 +2459,7 @@ function companionTick(dt){
   if(c.stuck>1.55&&!seated())regroup()
  }else if(!c.walk)c.wait=0
 }
+
 
 const tale={mode:'',t:0,heard:false,met:false,npc:[X(178),Y(701)],msg:0,final:false};
 const lines=[
@@ -2561,8 +2689,8 @@ function storyDraw(put){
  if(!['rise','choice','end'].includes(s.mode)){
   const [a,b]=s.npc;
   if(s.gone||rangeQ(s.npc)>110)return;
-  const talk=s.mode==='talk',wave=talk?(s.line===0?2.45+.32*si(6*t):s.line===1?1.52:0):!s.met&&!companion.walk&&rangeQ(s.npc)<16?2.4+.3*si(5*clockQ):0;
-  studentAt(put,a,b,floorAt(a,b),talk?s.angle:companion.walk?companion.az:Math.atan2(x-a,y-b),1,wave,talk&&[1,2].includes(s.line)?si(t*2.7)*.69:0,talk?0:companion.walk*.52*si(companion.phase));
+  const talk=s.mode==='talk',wave=talk?(s.line===0?2.45+.32*si(6*t):s.line===1?1.52:0):!s.met&&companion.action!==2&&!companion.walk&&rangeQ(s.npc)<16?2.4+.3*si(5*clockQ):0;
+  studentAt(put,a,b,floorAt(a,b),talk?s.angle:(companion.action===2||companion.walk)?companion.az:Math.atan2(x-a,y-b),1,wave,talk&&[1,2].includes(s.line)?si(t*2.7)*.69:0,talk?0:companion.walk*.52*si(companion.phase));
   if(!s.met&&!talk){put('orb',pose(a,b,2.52+.09*si(clockQ*3),clockQ,0,0,.39,.39,.39))}
   return
  }

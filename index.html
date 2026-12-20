@@ -113,6 +113,16 @@ dialog{background:#f8f6ef;color:#143d34;padding:20px;border:0;border-radius:22px
 #controls #viewMode{left:calc(var(--l) + 20px);bottom:calc(var(--b) + clamp(104px,27vmin,138px) + 44px);font-size:13px;padding:9px 13px}
 .aboard #leap,.cinema #leap,.cinema #viewMode{display:none}
 #controls :is(#viewMode,#leap):active{background:#176458}
+
+#whiteout{position:fixed;inset:0;background:white;opacity:0;pointer-events:none;z-index:10}
+#story{position:fixed;bottom:15%;left:50%;transform:translateX(-50%);width:min(580px,88vw);padding:14px 20px;background:#0b1c28ee;color:#fff;border:1px solid #bdab72;border-radius:10px;font:16px/1.65 system-ui;z-index:11;white-space:normal;box-shadow:0 6px 26px #0002}
+#story b{display:block;color:#ffdd97;font-size:13px;letter-spacing:2px}
+#story:not([hidden]):has(b:empty){top:50%;bottom:auto;transform:translate(-50%,-50%);background:none;border:none;box-shadow:none;font:32px serif;letter-spacing:.24em;color:#162636}
+body:not(.live) :is(#story,#whiteout),.storyMode :is(#controls,#flight,#hud,#questText,#questBtn,#boss,header,#readout,#pitchKeys,#weapons,#viewMode,#run,#missile,#notice){display:none!important}
+.touch.live.storyMode.voidMode #controls{display:block!important}
+.touch.live.storyMode.voidMode #weapons{display:flex!important}
+.voidMode #story{top:2%;bottom:auto;font-size:14px;padding:7px 12px;pointer-events:none}
+body:not(.storyMode) #story{bottom:auto;top:17%;pointer-events:none}
 </style>
 <style>
 #boot{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,#194e48,#0a2b30 62%,#071f25);color:#effff4}
@@ -175,7 +185,7 @@ const campusLoad=(()=>{
 })();
 </script>
 
-<canvas id="view"></canvas><div id="veil"></div><header><strong>慈溪中学　·　校园漫游</strong><button id="nav" disabled>⌖　校园地图　M</button></header>
+<div id="whiteout"></div><button hidden id="story"><b id="speaker"></b><span id="speech"></span></button><canvas id="view"></canvas><div id="veil"></div><header><strong>慈溪中学　·　校园漫游</strong><button id="nav" disabled>⌖　校园地图　M</button></header>
 <footer><div><small>午后晴光　 /　 CIXI HIGH SCHOOL　 /　01</small><div id="medal" hidden>✦　慈中拯救者</div><h1 id="place">校训广场</h1><div id="hint">W A S D　移动　 /　 鼠标环顾　 /　 Shift 加速　 /　 空格 跳跃　 /　 V 切换视角　 /　 M 地图　 /　 Esc 暂停　 /　 R 回起点　 /　 E 召唤战机</div></div><button id="go" disabled>正在载入校园…</button></footer>
 <div id="trophy" hidden><div>✦　成就解锁　✦</div><b>慈中拯救者</b></div><div id="hud"><span id="status"></span></div><div id="notice" hidden></div>
 <div id="controls"><div id="stick"><div id="thumb"></div></div><button id="viewMode">第三人称</button><button id="leap">跳跃</button><button id="run" aria-pressed="false">加速</button><button id="stop">暂停</button></div>
@@ -748,7 +758,7 @@ function draw(){parts();sunlight();g.bindVertexArray(vao);
  const wet=(y<Y(675)||y>Y(488)&&y<Y(285)&&x>X(167)&&x<X(460)||Math.abs(x-X(363))<29&&y>Y(318))&&pitch<.62;
  const camera=chaseCamera();
  g.useProgram(prog);g.uniform4f(uniformAt(prog,'feet'),x,y,z,walker.visible?.4-.22*walker.height:0);
- if(wet)pass(true,w,h,wet,camera);
+ if(!inVoid()&&wet)pass(true,w,h,wet,camera);
  pass(false,cv.width,cv.height,wet,camera);
 }
 function pass(refl,w,h,wet,[x,y,z,yaw,pitch,roll]){
@@ -759,7 +769,7 @@ function pass(refl,w,h,wet,[x,y,z,yaw,pitch,roll]){
  let a=cv.width/cv.height,t=touch?Math.min(1.05,.63/Math.sqrt(Math.min(1,a))):.63,sy=Math.sin(yaw),cy=Math.cos(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
  g.viewport(0,0,w,h);g.clear(g.DEPTH_BUFFER_BIT);g.disable(g.DEPTH_TEST);g.useProgram(sky);const weather=seaWeather();g.uniform1f(uniformAt(sky,'hell'),inferno());g.uniform3fv(uniformAt(sky,'squall'),weather);g.uniform1f(uniformAt(sky,'dust'),stormLevel());g.uniform1f(uniformAt(sky,'wind'),clockQ);
  const basis=pose(0,0,0,yaw,pitch,roll);
- g.uniformMatrix3fv(uniformAt(sky,'rays'),false,[basis[0]*t*a,basis[1]*t*a,sign*basis[2]*t*a,basis[8]*t,basis[9]*t,sign*basis[10]*t,sy*cp,cy*cp,sign*sp]);g.uniform2f(uniformAt(sky,'bankAxis'),-a*si(roll),co(roll));g.uniform3f(uniformAt(sky,'horizon'),x,y,z);g.uniform2f(uniformAt(sky,'tilt'),sign*pitch,sign*t);g.drawArrays(g.TRIANGLES,0,3);g.enable(g.DEPTH_TEST);g.useProgram(prog);
+ g.uniformMatrix3fv(uniformAt(sky,'rays'),false,[basis[0]*t*a,basis[1]*t*a,sign*basis[2]*t*a,basis[8]*t,basis[9]*t,sign*basis[10]*t,sy*cp,cy*cp,sign*sp]);g.uniform2f(uniformAt(sky,'bankAxis'),-a*si(roll),co(roll));g.uniform3f(uniformAt(sky,'horizon'),x,y,z);g.uniform2f(uniformAt(sky,'tilt'),sign*pitch,sign*t);g.drawArrays(g.TRIANGLES,0,3);g.enable(g.DEPTH_TEST);g.useProgram(prog);if(inVoid()){g.clearColor(1,1,1,1);g.clear(g.COLOR_BUFFER_BIT)}
  const U=n=>uniformAt(prog,n);
  g.uniform1f(U('hell'),inferno());g.uniform3fv(U('squall'),weather);g.uniform1f(U('dust'),stormLevel());g.uniformMatrix4fv(U('model'),false,identity);g.uniform1i(U('mirror'),1);g.uniform1i(U('reflected'),refl);g.uniform1i(U('wet'),wet);g.uniform2f(U('screen'),cv.width,cv.height);
  g.uniform3f(U('eye'),x,y,refl?-3.34-z:z+1.68);g.uniform3f(U('front'),sy*cp,cy*cp,sign*sp);const axes=pose(0,0,0,yaw,pitch,roll);
@@ -771,7 +781,7 @@ function pass(refl,w,h,wet,[x,y,z,yaw,pitch,roll]){
   const slope=i?t:t*a;
   planes.push([fx*slope+side*axes[i],fy*slope+side*axes[i+1],fz*slope+side*sign*axes[i+2]])
  }
- visible:for(const [k,b,n,far,u,v,h,rx,ry,rz] of batches){
+ visible:for(const [k,b,n,far,u,v,h,rx,ry,rz] of (inVoid()?[]:batches)){
   const dx=u-x,dy=v-y,dz=h-eyeZ;
   for(let i=0;i<4;i++){
    const [l,m,o]=planes[i];
@@ -881,7 +891,7 @@ function parts(){
  }
  if(j.mode==='show'&&q<=.01&&j.time<6)return;
  matrices[2]=m;
- if(!seated()||walker.third&&!filming())matrices[3]=m;else matrices[10]=local(m,0,0,-.23);
+ if(tale.mode||!seated()||walker.third&&!filming())matrices[3]=m;else matrices[10]=local(m,0,0,-.23);
  if(j.gear>.02)matrices[4]=local(m,0,0,1.56*(1-j.gear),1,1,j.gear);
 
  if(j.lift>.05)matrices[11]=local(m,0,0,1.47*(1-j.lift),1,1,j.lift)
@@ -889,7 +899,7 @@ function parts(){
 function objects(program,isSun=false){
  const loc=uniformAt(program,'model');
  for(let [i,b,n] of mobileParts){
-  if(!matrices[i]||isSun&&[5,10,11].includes(i))continue;
+  if(inVoid()&&(i<2||i>11)||!matrices[i]||isSun&&[5,10,11].includes(i))continue;
   g.uniformMatrix4fv(loc,false,matrices[i]);g.drawArrays(g.TRIANGLES,b,n)
  }
  g.uniformMatrix4fv(loc,false,identity)
@@ -1008,7 +1018,7 @@ function flightStep(dt){
  j.power=mix(j.power,ease((t-1.6)/1.36)*mix(.96,demand,ease((t-3)/.95)),1-Math.exp(-dt*6.5));
  plane(a,b,h,heading,j.nose,roll)
 }
-function interact(){
+function interact(){if(tale.mode)return;
  if(!live||atlas.open||quest===2||quest===4||quest===7||quest===9||dragonScene())return;
  let mode=jet.mode;
  if(mode==='show'||mode==='seat'||mode==='fly'){park();return}
@@ -1138,7 +1148,7 @@ function crash(){
  $('status').textContent='校门外';
  clearTimeout(crashTimer);crashTimer=setTimeout(()=>note.hidden=true,4000)
 }
-function look(dx,dy){
+function look(dx,dy){if(tale.mode)return;
  if(jet.mode==='fly'){
   jet.lookX=clamp(jet.lookX+dx,-2.35,2.35);jet.lookY=clamp(jet.lookY+dy,-1.15,1.35)
  }else{yaw+=dx;pitch=clamp(pitch+dy,-1.4,1.4)}
@@ -1204,7 +1214,7 @@ function makeRelics(){
  belt(bone,.18,-1,.18,.64,10);belt(flare,.18,.64,0,1.24,10);belt(lava,0,-1.4,.18,-1,10);
  for(let i=0;i<4;i++)thorn(iron,i*PI/2,.17,-.55,.5,-1.06,.24,.055);
  end('missile');
- buildWalker(tri,end);
+ storyMeshes(belt,end);buildWalker(tri,end);
  dragonMeshes(belt,thorn,end,tri);
  seaMeshes(belt,thorn,end,tri);
  beastVAO=g.createVertexArray();g.bindVertexArray(beastVAO);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());
@@ -1217,6 +1227,8 @@ function relics(program){
  let [a,b]=midfield,loc=uniformAt(program,'model');
  g.bindVertexArray(beastVAO);
  function put(name,m){g.uniformMatrix4fv(loc,false,m);g.drawArrays(g.TRIANGLES,...models[name])}
+ if(program===prog)storyDraw(put);
+ if(inVoid()){if(program===prog)renderShots(put);g.uniformMatrix4fv(loc,false,identity);g.bindVertexArray(vao);return}
  if(program===prog&&walker.visible)drawWalker(put);
  if(program===prog)renderShots(put);
  if(quest>=12&&quest<=14&&program===prog){
@@ -1283,7 +1295,7 @@ function questDisplay(){
  questBtn.hidden=!near;
  questBtn.textContent=(touch?'':'F　')+(quest===11?'召唤绿色巨龙':quest===6?'召唤海洋怪物':quest===10?'拾取绿色宝珠':quest===5?'拾取蓝色宝珠':quest?'召唤大地怪物':'拾取红色宝珠');
  questText.hidden=busy||quest===3||(quest===2&&burst>2.4);
- questText.textContent=quest===0?'寻找红色宝珠 · 教学楼间亭子':quest===1?'◆ 已持有红色宝珠 · 足球场中心 '+Math.round(rangeQ(midfield))+' m':burst<1.6?'地面正在开裂…':'裂地巨蠕 · 破土';
+ questText.textContent=quest===0?(tale.met?'寻找红色宝珠 · 教学楼间亭子':'寻找声音 · 体育馆与艺术馆之间 '+Math.round(rangeQ(tale.npc))+' m'):quest===1?'◆ 已持有红色宝珠 · 足球场中心 '+Math.round(rangeQ(midfield))+' m':burst<1.6?'地面正在开裂…':'裂地巨蠕 · 破土';
  const bar=$('boss'),f=fight;
  const ocean=quest>=7;
  bar.firstChild.nodeValue=ocean?'深海巨妖':'裂地巨蠕';
@@ -1404,7 +1416,7 @@ function collapse(dt){
   document.body.classList.remove('summoning');nav.disabled=seated();clearInput()
  }
 }
-function shoot(kind){
+function shoot(kind){if(tale.mode){if(tale.mode==='choice'&&kind==='gun')tale.tap=true;return}
  if(!live||dragonScene()||quest===4||quest===9||jet.mode!=='fly'||fight[kind]>0)return;
  let rocket=kind==='rocket',m=jet.m;
  if(rocket&&!livingBoss())return;
@@ -2081,7 +2093,7 @@ function seaArms({tube},form){
 
 
 const walker={third:false,height:0,speed:0,phase:0,stride:0,visible:false,side:0};
-function filming(){return jet.mode==='show'||[2,4,7,9].includes(quest)||dragonScene()}
+function filming(){return !!tale.mode||jet.mode==='show'||[2,4,7,9].includes(quest)||dragonScene()}
 function groundWalker(){walker.height=walker.speed=walker.stride=walker.side=0}
 function changeView(){
  if(!live||filming()||atlas.open)return;
@@ -2112,6 +2124,10 @@ function walkMotion(dt,dx,dy){
 // Camera coordinates are render-only. Movement, weapons and collisions use the player.
 function chaseCamera(){
  const w=walker;w.visible=false;
+ if(tale.mode==='talk'){
+  const [a,b]=tale.npc,r=tale.angle;
+  return [a+si(r)*2.65,b+co(r)*2.65,floorAt(a,b)-.32,r+PI,-.09,0]
+ }
  const air=seated(),bank=jet.mode==='fly'?jet.eyeRoll:0;
  if(filming())return [x,y,z,yaw,pitch,bank];
  if(!w.third)return [x,y,z+(air?0:w.height),yaw,pitch,bank];
@@ -2174,10 +2190,209 @@ function drawWalker(put){
  }
 }
 
+const tale={mode:'',t:0,heard:false,met:false,npc:[X(178),Y(701)],msg:0,final:false};
+const lines=[
+ '你终于回来了！我还以为你又迷路了。',
+ '……等等。抬起头，让我看看。',
+ '不对。你不是他。你也听见那个声音了？',
+ '慈中有个故事。熄灯以后，地下会传来呼吸声。整座学校都跟着起伏。',
+ '下面躺着一个巨人。他会控制每一个来到这里的人，让他们替他说话。',
+ '昨天，我听见自己在校门口叫人。可那时候，我明明就在这里。',
+ '只有打败巨蠕、海妖和绿龙，才能见到他。',
+ '先去教学楼之间的亭子，找到红色宝珠。要是再听见我的声音……别回头。'
+];
+function say(who,text){
+ const box=$('story');box.hidden=!text;
+ if(text){$('speaker').textContent=who;$('speech').textContent=text}
+}
+function scene(mode){
+ tale.mode=mode;tale.t=0;clearInput();dirty=true;
+ document.body.classList.toggle('storyMode',!!mode);
+ document.body.classList.toggle('voidMode',mode==='choice');
+ nav.disabled=!!mode||seated();$('whiteout').style.opacity=0;
+ say('','')
+}
+function talkLine(){
+ if(tale.line>=lines.length){
+  tale.met=true;scene('');questDisplay();return
+ }
+ say('陌生的同学　 ·　 '+(tale.line+1)+' / '+lines.length,lines[tale.line]);
+ tale.t=0
+}
+function nextLine(){if(live&&tale.mode==='talk'){tale.line++;talkLine()}}
+$('story').onclick=nextLine;
+function meet(){
+ tale.msg=0;scene('talk');tale.line=0;
+ const [a,b]=tale.npc;
+ tale.angle=Math.atan2(x-a,y-b);
+ groundWalker();yaw=Math.atan2(a-x,b-y);pitch=-.045;talkLine()
+}
+function studentAt(put,a,b,h,az,size,wave,tilt){
+ const hip=h+.726*size;
+ const body=(d,z,r)=>pose(a+d*co(az)*size,b-d*si(az)*size,hip+z*size,az,r,0,size,size,size);
+ put('studentBody',body(0,0,0));
+ put('studentHead',pose(a,b,hip+.87*size,az+tilt*.62,-Math.abs(tilt)*.32,tilt*.28,size,size,size));
+ for(const d of [-1,1]){
+  put('studentLeg',body(d*.119,0,d*.045));put('studentArm',body(d*.355,.58,d===1?wave:0))
+ }
+}
+function storyMeshes(belt,end){
+ for(const [name,c] of Object.entries({bronze:[191,115,74],shade:[115,60,44],marble:[241,238,222],silver:[155,168,188],robe:[52,57,104],golden:[255,184,39],sunlit:[255,242,134,20],lightOrb:[255,255,255,20],darkEye:[41,32,49]})){
+  for(let i=0;i<12;i++){
+   const a=PI*(i/12-.5),b=a+PI/12;
+   belt(c.length===4?c:[...c,0],co(a),si(a),co(b),si(b),18)
+  }end(name)
+ }
+}
+function storyDraw(put){
+ const s=tale,t=s.t;
+ if(!['rise','choice','end'].includes(s.mode)){
+  const [a,b]=s.npc;
+  if(s.gone||rangeQ(s.npc)>110)return;
+  const talk=s.mode==='talk',wave=talk?(s.line===0?2.45+.32*si(6*t):s.line===1?1.52:0):rangeQ(s.npc)<16?2.4+.3*si(5*clockQ):0;
+  studentAt(put,a,b,floorAt(a,b),talk?s.angle:Math.atan2(x-a,y-b),1,wave,talk&&[1,2].includes(s.line)?si(t*2.7)*.69:0);
+  if(!s.met&&!talk){put('orb',pose(a,b,2.52+.09*si(clockQ*3),clockQ,0,0,.39,.39,.39))}
+  return
+ }
+ const white=s.mode!=='rise',rise=white?1:ease(t/4.4),lift=white?0:ease((t-5.3)/2);
+ const cx=white?0:CX,cy=white?0:CY+31,cz=white?0:-66*(1-rise);
+ function ball(m,a,b,h,r,d=r,v=r,p=0,roll=0){put(m,pose(cx+a,cy+b,cz+h,0,p,roll,r,d,v))}
+ function rod(m,a,b,r){
+  const [u,v,w]=delta3(b,a),len=Math.hypot(u,v,w);
+  put(m,pose(cx+a[0]+u/2,cy+a[1]+v/2,cz+a[2]+w/2,Math.atan2(u,v),Math.atan2(w,Math.hypot(u,v)),0,r,len*.5+r*.45,r))
+ }
+ ball('robe',0,2,19,14,9,15);ball('bronze',0,0,35,15,8,15);
+ ball('golden',0,-.8,27,13.6,8.5,2);
+ ball('robe',0,-6,36,4,3,18,0,.78);
+ for(const d of [-1,1]){
+  if(white){
+   const knee=[d*7,-2,-1],ankle=[d*8,1,-17];
+   rod('bronze',[d*6,0,12],knee,4.6);
+   rod('golden',knee,ankle,3.55);
+   ball('robe',d*8,-2,-18,3.9,6.7,2.4);
+   for(let j=0;j<4;j++)rod('robe',[d*(1+j*2.7),-5,26],[d*(1+j*3.6),-4,9+j*.75],2.65)
+  }
+  ball('bronze',d*7,-4,40,8,5,5);
+  const reach=white?1:ease((t-(d>0?.25:1))/2.4),up=d<0?lift:0;
+  const shoulder=[14*d,0,41],elbow=[(20+3*reach)*d,-5,white?30:37-9*reach+14*up];
+  const palm=[(white?22:21+2*reach)*d,white?-14:-15,white?42:Math.max(1.7-cz,31-14*reach+48*up)];
+  ball('bronze',...shoulder,5.5);rod('bronze',shoulder,elbow,4.35);rod('bronze',elbow,palm,3.55);
+  const cuff=elbow.map((q,i)=>mix(q,palm[i],.77));
+  ball('golden',...cuff,4.24,4.1,3.6);
+  ball('bronze',...palm,4.35,3.2,3.25);
+  for(let j=0;j<4;j++){
+   const a=palm[0]+(j-1.5)*1.76;
+   rod('bronze',[a,palm[1]-1,palm[2]],[a,palm[1]-2.9,palm[2]+2.7+(j===2?up*7:0)+(white&&d>0?2.8:0)],.97)
+  }
+  rod('bronze',palm,[palm[0]-d*4,palm[1]-2,palm[2]+2],1.25)
+ }
+ const nod=white?0:ease((t-3.1)/1.4);
+ const face=white?0:2.6*nod;
+ ball('silver',0,1,55,10,8,10);
+ ball('bronze',face,-3,54,7.8,6.6,9);
+ for(const d of [-1,1]){
+  ball('shade',face+d*3,-9,55,2.48,.81,1.22);
+  ball('sunlit',face+d*3,-9.78,55+.32*nod,1.35,.38,.49);
+  ball('marble',face+d*3,-9.9,56.35,2.91,.73,.61,0,-d*.24);
+  ball('marble',face+d*2,-10,50,2.9,1,1,0,d*.25);
+  for(let i=0;i<6;i++){
+   ball(i%2?'marble':'silver',face+d*(7.5+.72*si(i*1.7)),-3-i*.5,58-i*2.2,2.3,2.3,3.3);
+   ball('golden',face+d*(i+1)*1.38,-8+i*.49,59+i*.65,1.34,.57,.6,0,-d*.66)
+  }
+ }
+ for(let i=-5;i<=5;i++){
+  ball('marble',face+i*1.43,-5,61.3-Math.abs(i)*.45,2,2.7,2.75);
+  ball(i%2?'marble':'silver',face+i*1.15,-7.4,46+Math.abs(i)*.55,1.85,2.25,6.4-Math.abs(i)*.57,0,-i*.055)
+ }
+ ball('bronze',face,-9.8,53.35,1.18,1.46,2.23);
+ if(white){
+  studentAt(put,22,-15,44,PI,5.1,2.4+.3*si(t*4),.15);
+  for(let i=0;i<22;i++){
+   const k=i*PI/11;ball('golden',-22+3.1*co(k),-18,51+3.1*si(k),.82)
+  }
+  rod('golden',[-22,-18,48],[-22,-18,39],.85);
+  for(let i=0;i<2;i++)rod('golden',[-22,-18,39+i*2.4],[-18.9,-18,39+i*2.4],.76)
+ }else if(t>7.2){
+  const r=.2+ease((t-7.2)/2.8)*35;
+  ball('lightOrb',-22,-18,76,r)
+ }
+}
+function inVoid(){return tale.mode==='choice'||tale.mode==='end'}
+function storyTick(dt){
+ const s=tale;
+ s.t+=dt;
+ const t=s.t;
+ if(!s.mode){
+  if(s.msg>0&&(s.msg-=dt)<=0)say('','');
+  if(quest===15&&!s.final){
+   s.final=true;scene('rise');plane(CX-48,CY-23,42);uiMode('fly');
+   fight.shots=[];fight.attack=null;
+   jet.gap=jet.gear=jet.lift=0;jet.power=.72;
+   storyTick(0);return
+  }
+  if(seated()||filming())return;
+  if(!s.heard&&rangeQ([X(283),Y(852)])<18){
+   s.heard=true;s.msg=4;say('远处传来神秘的声音','“来寻找我吧”')
+  }
+  if(!s.met&&rangeQ(s.npc)<5.5)meet();
+  if(!s.gone&&rangeQ(s.npc)<18)dirty=true;
+  return
+ }
+ dirty=true;clockQ+=dt;
+ const veil=$('whiteout').style;
+ if(s.mode==='talk'){
+  if(t>Math.max(3,lines[s.line].length*.16))nextLine();
+ }else if(s.mode==='rise'){
+  $('trophy').hidden=t>2;
+  const u=ease((t-1)/5.5);
+  plane(CX-48+89*u,CY-23,42+22*u,1.32,.19,.28);
+  view(CX+66-42*u,CY-103+22*u,46+14*u,CX,CY+15,29+27*u+9*ease((t-6)/2));
+  veil.opacity=ease((t-8.6)/1.8);
+  if(t>=10.4){
+   scene('choice');Object.assign(s,{px:0,py:-74,cool:0,fail:0});storyTick(0)
+  }
+ }else if(s.mode==='choice'){
+  veil.opacity=1-ease(t/1.1);
+  const side=strafe+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft));
+  const f=forward+Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown));
+  s.px=clamp(s.px+side*dt*16,-31,31);
+  const a=s.px,h=53-5*ease(Math.abs(a)/19);
+  s.py=clamp(s.py+dt*f*19,-105,-18-7*ease(Math.abs(a)/19));
+  const b=s.py;
+  plane(a,b,h,0,0,.24*side);jet.power=.4+.53*Math.max(0,f);
+  view(a*.87,b-29,h+14,a*.87,b+34,h+2);
+  s.cool-=dt;s.fail-=dt;
+  if((keys.KeyQ||s.tap)&&s.cool<=0){s.tap=false;
+   s.cool=.09;s.fail=1.6;
+   fight.shots.push({kind:'gun',p:[a,b+8,h],v:[0,1,0]})
+  }
+  for(const shot of fight.shots)shot.p[1]+=dt*130;
+  fight.shots=fight.shots.filter(o=>o.p[1]<-9);
+  say('巨人　·　你只能选一个',s.fail>0?'子弹无效':(touch?'摇杆左右对准，上推飞向目标':'A / D 左右对准　 W 前进　 S 后退　 Q 开火')+'　｜　左 · 金钥匙　 右 · 同学');
+  if((Math.abs(a)<6&&b>=-19)||(Math.abs(Math.abs(a)-22)<5&&b>=-26)){
+   s.outcome=Math.abs(a)<6?'face':a>0?'friend':'key';
+   scene('end');veil.opacity=1;fight.shots=[]
+  }
+ }else if(s.mode==='end'){
+  veil.opacity=1;
+  if(s.outcome==='face'){
+   if(t>.55)say('','你成为了他');
+   if(t>4)location.reload()
+  }else if(t>.85){
+   const friend=s.outcome==='friend';
+   jet.m=jet.xyz=null;jet.power=0;uiMode('idle');scene('');jump(friend?0:1);
+   s.met=s.heard=true;s.gone=!friend;s.npc=[x+1.1,y+3.4];
+   drake.time=8;questDisplay();s.msg=4;
+   say(friend?'同学':'校门外',friend?'你把我带回来了。谢谢你。':'钥匙消失了。只有你一个人回到了校门外。')
+  }
+ }
+}
+
+
 function frame(now){
  let elapsed=Math.min(.25,(now-last)/1000),dt=Math.min(.05,elapsed);last=now;
- if(!touch)applyMouse(dt);
- if(live&&(quest===2||quest===4||quest===7||quest===9||dragonScene())){}else if(live&&jet.mode==='show'){film(jet.time+elapsed)}
+ if(!touch&&!tale.mode)applyMouse(dt);
+ if(live&&tale.mode){}else if(live&&(quest===2||quest===4||quest===7||quest===9||dragonScene())){}else if(live&&jet.mode==='show'){film(jet.time+elapsed)}
  else if(live&&seated()){piloting(dt);flightLabel()}
  else if(live){
  let tr=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);if(tr){yaw+=dt*tr*1.7;dirty=true}
@@ -2188,7 +2403,7 @@ function frame(now){
  let dif=floorAt(x,y)-z;if(Math.abs(dif)>.002){z+=dif*Math.min(1,dt*19);dirty=true}
  if(dirty){const label=sites[nearest()][0]+(touch?'':' 附近　 ·　 空格 跳跃　 ·　 V 视角　 ·　 M 地图　 ·　 Esc 暂停');if($('status').textContent!==label)$('status').textContent=label}
  }
- if(live)encounter(elapsed,dt);if(live&&dirty&&!dragonScene()&&quest!==4&&quest!==9&&quest!==7&&!(jet.mode==='fly'&&livingBoss()&&!touch))flightLabel();if(dirty){adaptScale(now);draw()}else previousDraw=0;requestAnimationFrame(frame)
+ if(live){if(!tale.mode)encounter(elapsed,dt);storyTick(elapsed)}if(live&&dirty&&!dragonScene()&&quest!==4&&quest!==9&&quest!==7&&!(jet.mode==='fly'&&livingBoss()&&!touch))flightLabel();if(dirty){adaptScale(now);draw()}else previousDraw=0;requestAnimationFrame(frame)
 }
 function pause(){live=false;clearInput();document.body.classList.remove('live');if(document.pointerLockElement)document.exitPointerLock();label(nearest());go.textContent='继续漫游　→'}
 function begin(){resetMouse();started=true;live=true;dirty=true;document.body.classList.add('live');if(touch)return;try{cv.requestPointerLock()?.catch(()=>{})}catch{}}
@@ -2197,7 +2412,7 @@ function pinStyle(a,b){return 'left:'+((a-310)/645+.5)*100+'%;top:'+Math.min(97,
 sites.forEach(([n,a,b],i)=>{for(let id of ['site','choices']){let btn=document.createElement('button');btn.textContent=id=='choices'?String(i+1).padStart(2,'0')+'　'+n:i+1;btn.title=n;if(id=='site')btn.style.cssText=pinStyle(a,b);btn.onclick=()=>{atlas.close();jump(i);begin()};$(id).append(btn)}});
 $('close').onclick=()=>atlas.close();atlas.onclose=()=>{if(touch&&!live&&resumeAfterMap)begin()};go.onclick=begin;nav.onclick=mapOpen;
 document.onpointerlockchange=()=>{resetMouse();if(!document.pointerLockElement&&live)pause()};
-if(!touch)cv.onclick=()=>{if(!go.disabled&&!document.pointerLockElement)begin()};
+if(!touch)cv.onclick=()=>{if(live&&tale.mode==="talk"){nextLine();return}if(!go.disabled&&!document.pointerLockElement)begin()};
 function resetMouse(){
  Object.assign(mouseLook,{x:0,y:0,stamp:-Infinity,mode:null,drag:null})
 }
@@ -2244,6 +2459,13 @@ if(!touch){
  })
 }
 onkeydown=e=>{if(go.disabled)return;
+ if(tale.mode&&live){
+  if(e.code==='Escape'){pause();return}
+  e.preventDefault();
+  if(!e.repeat&&['Space','Enter'].includes(e.code))nextLine();
+  else if(tale.mode==='choice'){keys[e.code]=true;if(e.code==='KeyQ')tale.tap=true}
+  return
+ }
  if(quest===2||quest===4||quest===7||quest===9||dragonScene()){if(e.code==='Escape')pause();return}
  if(live&&jet.mode==='fly'&&['KeyQ','KeyT'].includes(e.code)){
   e.preventDefault();keys[e.code]=true;if(!e.repeat)shoot(e.code==='KeyQ'?'gun':'rocket');return

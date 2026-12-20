@@ -235,7 +235,13 @@ layout(location=2) in vec3 smoothN;layout(location=3) in vec2 skinUV;
 uniform mat4 model;uniform vec3 eye,front,right,up;uniform vec2 lens;uniform bool sun;uniform vec2 castDir;
 out vec3 pos;out vec4 tint;out vec3 uv;
 void main(){
- creatureNormal=mat3(model)*smoothN;surfaceUV=skinUV;pos=(model*vec4(point/vec3(125.,125.,600.),1.)).xyz;tint=color;
+ creatureNormal=mat3(model)*smoothN;surfaceUV=skinUV;
+ if(color.a==32.||color.a==33.){
+  vec3 q=point/vec3(125.,125.,600.);
+  if(color.a==33.)q*=vec3(length(model[0].xyz),length(model[1].xyz),length(model[2].xyz))/3.;
+  surfaceUV=q.xz+q.y*vec2(.52,.73);
+  if(color.a==33.)surfaceUV=q.xy+q.z*vec2(.48,.6);
+ }pos=(model*vec4(point/vec3(125.,125.,600.),1.)).xyz;tint=color;
  uv=vec3((pos.xy-vec2(15.,-8.)+(sun?castDir:vec2(.76,.81))*pos.z)/vec2(199.,259.),-pos.z/80.);
  vec3 v=pos-eye;float d=dot(v,front);
  gl_Position=sun?vec4(uv,1.):vec4(dot(v,right)*lens.x,dot(v,up)*lens.y,d*1.00035-.16,d);
@@ -478,6 +484,19 @@ void main(){
   c=mix(vec3(.015,.23,.55),vec3(.12,.79,.96),.34+.31*R.z+.32*wave);
   c=mix(c,vec3(.82,.99,1.),smoothstep(.42,.93,rim)+.6*pow(h,66.));
  }
+ if(k==32.||k==33.){
+  vec2 p=surfaceUV;
+  float grain=noise2(p*11.);
+  float mottle=noise2(p*.83+noise2(p*2.7))+.22*noise2(p*3.8);
+  float spot=smoothstep(.72,.86,mottle);
+  vec3 skin=tint.rgb/255.*(.78+.36*mottle+.15*grain);
+  skin=mix(skin,skin*vec3(.39,.55,.69),spot);
+  skin+=vec3(.21,.32,.23)*smoothstep(.79,.91,noise2(p*4.4))*(1.-spot);
+  vec3 N=faceforward(n,-v,n),L=normalize(vec3(-.55,-.52,1.));
+  float gloss=pow(max(0.,dot(N,normalize(L+v))),32.);
+  c=skin*(.56+.64*max(0.,dot(N,L)))+vec3(.52,.92,.99)*(.27*gloss+.15*pow(1.-clamp(dot(N,v),0.,1.),3.));
+ }
+
  if(k==20.)c=tint.rgb/225.;
  if(feet.w>0.&&abs(pos.z-feet.z)<.045){
   vec2 footDelta=(pos.xy-feet.xy)*vec2(1.7,2.1);
@@ -2238,7 +2257,7 @@ function studentAt(put,a,b,h,az,size,wave,tilt){
 }
 const TITAN=3;
 function sculptThunder(tri,end){
- const skin=[193,121,84],warm=[202,131,90],shadow=[126,66,50],dark=[61,34,32],hair=[212,219,229],light=[255,248,219],deep=[121,135,161],blue=[44,55,96];
+ const skin=[32,142,148,32],warm=[43,157,157,32],shadow=[15,77,85],dark=[6,36,49],hair=[212,219,229],light=[255,248,219],deep=[121,135,161],blue=[44,55,96];
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
  function grid(n,m,point,color){
   let prev;
@@ -2248,7 +2267,7 @@ function sculptThunder(tri,end){
     const p=point(j/n,i/m);row.push(p);
     if(i&&j){
      const c=typeof color==='function'?color((j-.5)/n,(i-.5)/m):color;
-     tri([...c,0],prev[j-1],prev[j],p,prev[j-1],p,row[j-1])
+     tri(c.length===4?c:[...c,0],prev[j-1],prev[j],p,prev[j-1],p,row[j-1])
     }
    }prev=row
   }
@@ -2297,7 +2316,7 @@ function sculptThunder(tri,end){
   const g=(a,b,w,h)=>Math.exp(-(((x-a)/w)**2+((z-b)/h)**2));
   return .88*g(2.6,56+.23*x,3,.8)-.55*g(3,55,2,.75)+.97*g(4,53.35,2.4,1.1)+.72*g(0,51,3.8,1.5)+.46*g(0,56,.75,2)
  });
- oval(hair,0,-8.6,45,2.4,1.3,4.2);
+
  oval(deep,0,1,55,8.8,7.8,9.7);
  loft(warm,[[51.6,.52,.45,-10.65],[52,1.12,1.04,-10.55],[52.6,.93,1.36,-10.32],[55,.66,.85,-9.6],[56.6,.9,.42,-9.5]]);
  oval(dark,0,-10,49.85,2.65,.43,.48);
@@ -2321,13 +2340,43 @@ function sculptThunder(tri,end){
    const y=-6.1+i*1.57,h=58+si(i*1.7)*1.8;
    lock(i%2?hair:[180,193,213],[[d*6,y,h,1],[d*8,y,h-2,1.56],[d*7.6,y-1,h-5,1.54],[d*9,y,h-8,1.49],[d*8,y-1,h-11,1.14],[d*9.7,y-.7,h-13,.63],[d*10,y,h-12,.05]],true)
   }
-  for(let i=0;i<7;i++){
-   const x=.52+i*.91,y=-9.45+.063*x*x,z=40+x*.98+.62*si(i*4);
-   lock(i%2?hair:[188,199,215],[[d*x,y+.5,49.3+.64*x,.73],[d*(x+.47),y-.23,48+.35*x,1.1],[d*x,y-.6,46+.46*x,1.03],[d*(x+.8),y-.5,z+1.6,.83],[d*(x+.2),y-.65,z,.53],[d*(x-.35),y-.8,z+.5,.04]],true)
-  }
-  for(let i=0;i<3;i++)lock(i===0?light:hair,[[d*.1,-10.48,51.38-i*.34,.21],[d*1.51,-10.76,51.13-i*.37,.55],[d*3.1,-10.28,50.48-i*.43,.5],[d*4.6,-9.54,50.43-i*.52,.31],[d*5,-9,51-i*.7,.02]],true);
  }
  end('thunderFace');
+ // Each jaw arm has its own pivot. The cup lips follow the tangent around the curled tip.
+ for(const d of [-1,1])for(let i=0;i<4;i++){
+  const root=.84+i*1.67,len=[15.4,12.9,10.6,8.6][i]+d*.48;
+  function spine(t){
+   const curl=Math.max(0,t-.65)/.35,angle=curl*3.97;
+   const side=root+(i+.3)*1.12*t+.58*si(t*7+i*.95)*t;
+   return [d*(side+(1-co(angle))*(.87+.15*i)), -10.1+.095*root*root+2.25*(1-ease(t/.15))-(3.4+.3*co(i))*si(t*1.96)-curl*.88,51.25-.3*i+.83*(1-ease(t/.15))-len*(Math.min(t,.65)+.115*si(angle))]
+  }
+  function frameAt(t){
+   const p=spine(t),axis=norm3(delta3(spine(t+.001),spine(t-.001)));
+   const right=norm3(cross(axis,[0,-1,0])),front=cross(right,axis);
+   const roll=d*(.92*si(t*5+i*1.62)+.47);
+   const r=1.19*Math.pow(Math.max(.001,1-t),.69)+.04;
+   function at(x,y,z=0){
+    return p.map((a,j)=>a+r*(right[j]*(x*co(roll)+y*si(roll))+front[j]*(y*co(roll)-x*si(roll))+axis[j]*z))
+   }
+   return at
+  }
+  let at;
+  const underside=[98,185,173,32],back=[24,125,133,32];
+  grid(20,54,(u,t)=>{
+   if(!u)at=frameAt(t);
+   return at(si(2*PI*u),co(2*PI*u))
+  },u=>co(2*PI*u)>.69?underside:back);
+  for(let k=0;k<12;k++)for(const side of [-1,1]){
+   const t=.14+.72*(1-(1-k/12)**1.5)+.011*side;
+   const cup=frameAt(t),size=k<2?.26:.315;
+   const profile=[[1,.84],[.99,1.05],[.79,1.13],[.52,1.09],[.39,1.003],[0,1.003]];
+   grid(10,5,(u,v)=>{
+    const [w,h]=profile[Math.round(5*v)],a=2*PI*u;
+    return cup(side*.347+w*size*co(a),h,w*size*si(a))
+   },(u,v)=>v<.2?[77,144,143]:v<.6?[205,233,206]:[23,74,85])
+  }
+  end('jaw'+d+'_'+i)
+ }
  loft(skin,[[24,10,6,0],[28,10,6.6,0],[33,11,7,0],[39,15,7.4,0],[42,15,6.8,0],[44,12,6,0],[46,6,5,0],[51,5,4,0]]);
  for(const d of [-1,1]){
   oval(warm,d*6.05,-5.75,40.5,6.4,3.1,4.12,d*.09);
@@ -2343,7 +2392,7 @@ function sculptThunder(tri,end){
 
 function storyMeshes(belt,end,tri){
  sculptThunder(tri,end);
- for(const [name,c] of Object.entries({bronze:[191,115,74],shade:[115,60,44],marble:[241,238,222],silver:[155,168,188],robe:[52,57,104],golden:[255,184,39],sunlit:[255,242,134,20],lightOrb:[255,255,255,20],darkEye:[41,32,49]})){
+ for(const [name,c] of Object.entries({bronze:[36,148,150,33],shade:[115,60,44],marble:[241,238,222],silver:[155,168,188],robe:[52,57,104],golden:[255,184,39],sunlit:[255,242,134,20],lightOrb:[255,255,255,20],darkEye:[41,32,49]})){
   for(let i=0;i<12;i++){
    const a=PI*(i/12-.5),b=a+PI/12;
    belt(c.length===4?c:[...c,0],co(a),si(a),co(b),si(b),18)
@@ -2407,6 +2456,18 @@ function storyDraw(put){
  const turn=white?0:ease((t-3.1)/1.65);
  const head=pose(cx,cy-3,cz+54,-turn*.51,-turn*.14);
  put('thunderFace',local(head,0,3,-54));
+ for(const d of [-1,1])for(let i=0;i<4;i++){
+  const a=d*(.84+i*1.67),b=-10.1+.095*a*a,h=51.25-.3*i;
+  const phase=clockQ*1.81+i*1.66+d;
+  const joint=local(head,a,b+3,h-54);
+  const tilt=local(pose(0,0,0,0,.074*si(phase),.083*co(phase*.83)),-a,-b,-h);
+  const m=tilt.slice();
+  for(let j=0;j<16;j++)if(j%4!==3){
+   const k=j-j%4,l=j%4;
+   m[j]=joint[l]*tilt[k]+joint[l+4]*tilt[k+1]+joint[l+8]*tilt[k+2]+joint[l+12]*tilt[k+3]
+  }
+  put('jaw'+d+'_'+i,m)
+ }
  if(white){
   studentAt(put,22,-15,44,PI,5.1,2.4+.3*si(t*4),.15);
   for(let i=0;i<22;i++){

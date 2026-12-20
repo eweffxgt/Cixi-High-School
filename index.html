@@ -123,6 +123,14 @@ body:not(.live) :is(#story,#whiteout),.storyMode :is(#controls,#flight,#hud,#que
 .touch.live.storyMode.voidMode #weapons{display:flex!important}
 .voidMode #story{bottom:4%;width:min(235px,44vw);font-size:16px;padding:6px 12px;pointer-events:none}
 body:not(.storyMode) #story{bottom:auto;top:17%;pointer-events:none}
+
+#npcActions{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);z-index:7;display:flex;gap:8px;white-space:nowrap}
+#npcActions button{background:#102630ef;color:#fff4d7;border:1px solid #e8c278;padding:10px 15px;font-size:14px}
+#npcActions #npcMode{color:#a1f3df;border-color:#76c4ad}
+#npcActions[hidden],#npcActions button[hidden],body:not(.live) #npcActions,.storyMode #npcActions{display:none!important}
+.touch #npcActions{bottom:15%;max-width:95vw}
+.touch #npcActions button{padding:7px 10px}
+@media(max-width:600px){.touch #npcActions{bottom:24%}}
 </style>
 <style>
 #boot{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,#194e48,#0a2b30 62%,#071f25);color:#effff4}
@@ -185,7 +193,7 @@ const campusLoad=(()=>{
 })();
 </script>
 
-<div id="whiteout"></div><button hidden id="story"><b id="speaker"></b><span id="speech"></span></button><canvas id="view"></canvas><div id="veil"></div><header><strong>慈溪中学　·　校园漫游</strong><button id="nav" disabled>⌖　校园地图　M</button></header>
+<div id="npcActions" hidden><button id="npcSpeak"></button><button id="npcMode"></button></div><div id="whiteout"></div><button hidden id="story"><b id="speaker"></b><span id="speech"></span></button><canvas id="view"></canvas><div id="veil"></div><header><strong>慈溪中学　·　校园漫游</strong><button id="nav" disabled>⌖　校园地图　M</button></header>
 <footer><div><small>午后晴光　 /　 CIXI HIGH SCHOOL　 /　01</small><div id="medal" hidden>✦　慈中拯救者</div><h1 id="place">校训广场</h1><div id="hint">W A S D　移动　 /　 鼠标环顾　 /　 Shift 加速　 /　 空格 跳跃　 /　 V 切换视角　 /　 M 地图　 /　 Esc 暂停　 /　 R 回起点　 /　 E 召唤战机</div></div><button id="go" disabled>正在载入校园…</button></footer>
 <div id="trophy" hidden><div>✦　成就解锁　✦</div><b>慈中拯救者</b></div><div id="hud"><span id="status"></span></div><div id="notice" hidden></div>
 <div id="controls"><div id="stick"><div id="thumb"></div></div><button id="viewMode">第三人称</button><button id="leap">跳跃</button><button id="run" aria-pressed="false">加速</button><button id="stop">暂停</button></div>
@@ -1378,7 +1386,7 @@ function nearLine(a,b,c,r){
 function playerPoint(){return jet.mode==='fly'?local(jet.m,0,0,1.8).slice(12,15):[x,y,z+walker.height+1.1]}
 // Arc length runs downwards from the mouth. The first 1.25 m is the rigid skull.
 function worm(){
- let [a,b]=midfield,p=playerPoint(),u=fight.attack,ang=Math.atan2(p[0]-a,p[1]-b);
+ let [a,b]=midfield,p=quest===3?closestToBoss([...midfield,2]):playerPoint(),u=fight.attack,ang=Math.atan2(p[0]-a,p[1]-b);
  let h=12.88+.33*si(clockQ*1.7),theta=1.6,extra=0,R=3.8;
  const distance=Math.hypot(p[0]-a,p[1]-b);
  // Solve the pitch with the skull offset included, even on overhead passes.
@@ -1451,14 +1459,14 @@ function attackTick(dt,p){
  f.delay-=dt;
  if(d>155){f.attack=null;f.delay=Math.max(f.delay,1.6);return}
  if(!f.attack&&f.delay<=0){
-  let dist=rangeQ(midfield);
+  let dist=Math.hypot(p[0]-midfield[0],p[1]-midfield[1]);
   f.attack={kind:d<13?'bite':'rock',point:p,dist,ang:worm().ang,time:0}
  }
  let u=f.attack;if(!u)return;
  u.time+=dt;
  let {head,dir}=worm();
  if(u.kind==='bite'){
-  if(u.time>.86&&u.time<1.25&&nearLine(head,add3(head,dir,3),p,seated()?4.8:2.8)){hitPlayer('被巨虫咬中');return}
+  if(u.time>.86&&u.time<1.25&&hitsPair(head,add3(head,dir,3),2.8,4.8)){hitPlayer('被巨虫咬中');return}
   if(u.time>1.8){f.attack=null;f.delay=1.1}
  }else if(u.time>=1.12){
   let origin=add3(head,dir,2),v=delta3(p,origin),t=.65+mag3(v)/47;
@@ -1467,7 +1475,7 @@ function attackTick(dt,p){
  }
 }
 function hitPlayer(reason){
- fight.shots=[];fight.attack=null;fight.delay=3;crash();$('notice').textContent=reason+' · 已返回校门'
+ fight.shots=[];fight.attack=null;fight.delay=3;crash();regroup();tale.msg=0;say('','');$('notice').textContent=reason+' · 两人已返回校门'
 }
 function hurtBoss(n,p){
  let f=fight;f.hp=Math.max(0,f.hp-n);f.flash=.23;
@@ -1479,9 +1487,9 @@ function combat(dt){
  if(jet.mode==='show'){f.shots=[];f.attack=null;f.delay=3;return}
  for(let k of ['gun','flash'])if(f[k]>0){f[k]=Math.max(0,f[k]-dt);dirty=true}
  if(fly&&keys.KeyQ)shoot('gun');
- if(quest===3){attackTick(dt,playerPoint());dirty=true}
- if(quest===13){dragonTick(dt,playerPoint());dirty=true}
- if(quest===8){seaTick(dt,playerPoint());dirty=true}
+ if(quest===3){attackTick(dt,closestToBoss([...midfield,2]));dirty=true}
+ if(quest===13){dragonTick(dt,closestToBoss(drake.p));dirty=true}
+ if(quest===8){seaTick(dt,closestToBoss([...pool,2]));dirty=true}
  let shape=quest===3?worm():quest===8?seaForm():quest===13?dragonForm():null,target=quest===13?drake.p:shape?.head;
  for(let s of f.shots.slice()){
   let {kind,p}=s;
@@ -1495,7 +1503,7 @@ function combat(dt){
    if(quest!==3){s.life=0;continue}
    s.p=add3(p,s.v,dt);s.p[2]-=5*dt*dt;s.v[2]-=10*dt;
    if(blockedShot(p,s.p)){s.life=0;continue}
-   if(nearLine(p,s.p,playerPoint(),fly?3.5:1.55)){hitPlayer('被巨石击中');return}
+   if(hitsPair(p,s.p,1.55,3.5)){hitPlayer('被巨石击中');return}
   }else{
    if(kind==='rocket'&&target){
     let aim=norm3(delta3(target,p)),distance=mag3(delta3(target,p));
@@ -1629,7 +1637,7 @@ function seaTick(dt,p){
  let f=fight,d=mag3(delta3(p,[...pool,2]));
  const turn=Math.atan2(p[0]-pool[0],p[1]-pool[1])-sea.angle;
  sea.angle+=clamp(Math.atan2(si(turn),co(turn)),-dt*4,dt*4);
- sea.tilt=mix(sea.tilt,clamp(Math.atan2(p[2]-5.45,rangeQ(pool)),-.36,1.05),1-Math.exp(-7*dt));
+ sea.tilt=mix(sea.tilt,clamp(Math.atan2(p[2]-5.45,Math.hypot(p[0]-pool[0],p[1]-pool[1])),-.36,1.05),1-Math.exp(-7*dt));
  if(d>155){f.delay=1.5;f.attack=null;return}
  f.delay-=dt;
  if(!f.attack&&f.delay<=0){
@@ -1642,7 +1650,7 @@ function seaTick(dt,p){
  if(u.kind==='arm'){
   if(u.time>.56&&u.time<.79){
    const pts=armPoints(form,u.index);
-   for(let j=1;j<pts.length;j++)if(nearLine(pts[j-1],pts[j],p,seated()?3.4:1.23)){
+   for(let j=1;j<pts.length;j++)if(hitsPair(pts[j-1],pts[j],1.23,3.4)){
     hitPlayer('被海怪触手击中');return
    }
   }
@@ -1666,7 +1674,7 @@ function waterStep(s,dt){
   for(let i=0;i<16;i++)fight.shots.push({kind:'spray',p:start,v:[si(i*2.4)*4,co(i*2.4)*4,2+4*si(i)**2],life:.43});
   return false
  }
- return nearLine(start,s.p,playerPoint(),seated()?3.05:1.32)
+ return hitsPair(start,s.p,1.32,3.05)
 }
 function waterBall(put,p,r,velocity){
  put('waterBall',pose(...p,clockQ*2,.24,0,r,r,r));
@@ -1795,7 +1803,7 @@ function dragonForm(){
 function dragonTick(dt,p){
  let d=drake,f=fight;d.time+=dt;
  const diff=delta3(p,d.p),dist=Math.hypot(diff[0],diff[1]),angle=Math.atan2(diff[0],diff[1]),turn=Math.atan2(si(angle-d.a),co(angle-d.a));
- const home=seated()?29:20,orbit=clamp(1-(dist-home)/32);
+ const home=seated()&&mag3(delta3(p,playerPoint()))<.01?29:20,orbit=clamp(1-(dist-home)/32);
  const speed=clamp((dist-home)*.92,-8,22),side=orbit*4.5;
  d.p[0]+=dt*(speed*si(angle)+side*co(angle));d.p[1]+=dt*(speed*co(angle)-side*si(angle));
  const altitude=Math.max(42,p[2]+9)+2.4*si(d.time*1.35);
@@ -1819,7 +1827,7 @@ function dragonTick(dt,p){
    if(q[2]<-.75||blockedShot(prev,q)){u.len=i-.5;break}
    prev=q
   }
-  if(nearLine(mouth,prev,p,(seated()?2.45:.65)+mag3(to)*.047)&&!blockedShot(mouth,p)){
+  if(hitsPair(mouth,prev,.65,2.45,true)){
    hitPlayer('被龙焰击中');return
   }
  }
@@ -2211,6 +2219,120 @@ function drawWalker(put){
  }
 }
 
+const companion={action:0,path:[],wait:0,walk:0,az:0,phase:0,stuck:0};
+const behavior=['停留','跟随','自由'];
+const chatter=[
+ '石碑上的字，傍晚从桥上看最清楚。','出了这道门，回头还看得见我们吗？',
+ '从旗杆这里看，行政楼刚好在正中间。','听，楼上又有人搬椅子了。今天明明没课。',
+ '艺术馆排练的时候，在这边也能听到琴声。','体育馆关灯以后，偶尔还能听到篮球落地。',
+ '荷花池的亭子倒映在水里。你数过水里的柱子吗？','走快一点，说不定还赶得上刚出锅的饭。',
+ '熄灯后的脚步声，总是在我门口停下来。','跑完一圈再回来，我帮你计时。',
+ '在这里说句话，回声好像比别处慢一拍。','我经常来这个亭子，坐在这里能看见两边的教室。'
+];
+function localLine(){
+ const [a,b]=tale.npc;
+ if(Math.hypot(a-X(178),b-Y(701))<11)return '从体育馆到艺术馆，穿过这道拱门就到了。我通常在这儿等人。';
+ let best=Infinity,idx=0;
+ sites.forEach(([,u,v],i)=>{const r=Math.hypot(a-X(u),b-Y(v));if(r<best){best=r;idx=i}});
+ return chatter[idx]
+}
+function npcPoint(){const [a,b]=tale.npc;return [a,b,floorAt(a,b)+1.08]}
+function closestToBoss(origin){
+ const p=playerPoint(),n=npcPoint();
+ return !tale.gone&&mag3(delta3(n,origin))<mag3(delta3(p,origin))?n:p
+}
+function hitsPair(a,b,ground,air,flame=false){
+ function struck(p,r){
+  const reach=flame?r+.047*mag3(delta3(p,a)):r;
+  return nearLine(a,b,p,reach)&&(!flame||!blockedShot(a,p))
+ }
+ return struck(playerPoint(),seated()?air:ground)||(!tale.gone&&struck(npcPoint(),ground))
+}
+function canStand(a,b,h){
+ const z0=floorAt(a,b);
+ if(!Number.isFinite(z0)||z0< -4.5||Math.abs(z0+.83)<.05||Math.abs(z0-h)>.49)return false;
+ for(const [u,v] of [[0,0],[.2,0],[-.2,0],[0,.2],[0,-.2]]){
+  if(walls[index(a+u,b+v)]||Math.abs(floorAt(a+u,b+v)-z0)>.55)return false
+ }
+ return !(quest===3&&Math.hypot(a-midfield[0],b-midfield[1])<4)
+}
+function regroup(){
+ const c=companion;
+ c.path=[];c.walk=c.stuck=0;c.wait=2;c.anchor=null;
+ for(const r of [2.4,1.65,1,.6])for(let i=0;i<12;i++){
+  const u=yaw+1.1+i*PI/6,a=x+r*si(u),b=y+r*co(u);
+  if(canStand(a,b,floorAt(x,y))){tale.npc=[a,b];dirty=true;return}
+ }
+ tale.npc=[x,y];dirty=true
+}
+function npcNearby(){
+ return live&&!atlas.open&&!filming()&&!seated()&&!tale.gone&&rangeQ(tale.npc)<4.6&&Math.abs(z-floorAt(...tale.npc))<2.1
+}
+function atCall(){
+ return !tale.heard&&!tale.met&&live&&!atlas.open&&!filming()&&!seated()&&rangeQ([X(283),Y(852)])<18
+}
+function npcButtons(){
+ const near=npcNearby(),call=!near&&atCall(),box=$('npcActions');
+ box.hidden=!near&&!call;
+ if(box.hidden)return;
+ const name=(touch?'':'Y　')+(call?'聆听':'对话'),mode=(touch?'':'U　')+behavior[companion.action]+'模式 ↻';
+ $('npcMode').hidden=!near;
+ if($('npcSpeak').textContent!==name)$('npcSpeak').textContent=name;
+ if($('npcMode').textContent!==mode)$('npcMode').textContent=mode
+}
+function npcSpeak(){
+ if(npcNearby()){
+  if(!tale.met){tale.heard=true;meet();return}
+  tale.msg=4.2;
+  say('同学',livingBoss()?'小心！它会先盯上离它更近的人。':localLine())
+ }else if(atCall()){
+  tale.heard=true;tale.msg=4;say('远处传来神秘的声音','“来寻找我吧”')
+ }
+}
+function cycleMode(){
+ if(!npcNearby())return;
+ const c=companion;c.action=(c.action+1)%3;c.path=[];c.walk=c.wait=c.stuck=0;c.anchor=tale.npc.slice();
+ dirty=true;npcButtons()
+}
+$('npcSpeak').onclick=npcSpeak;$('npcMode').onclick=cycleMode;
+function companionTick(dt){
+ const c=companion,n=tale.npc,[a,b]=n,h=floorAt(a,b),old=c.walk;
+ c.walk=0;
+ if(tale.gone||!c.action)return;
+ let goal,speed=2;
+ if(c.action===1){
+  if(!seated()){
+   const last=c.path.at(-1);
+   if(!last||Math.hypot(last[0]-x,last[1]-y)>.29)c.path.push([x,y]);
+   if(rangeQ(n)>36||c.path.length>170){regroup();return}
+  }
+  while(c.path.length&&Math.hypot(c.path[0][0]-a,c.path[0][1]-b)<.21)c.path.shift();
+  if(!seated()&&rangeQ(n)<1.9){c.path=[];c.stuck=0;if(old)dirty=true;return}
+  goal=c.path[0];speed=clamp(3.2+c.path.length*.48,3.8,10)
+ }else{
+  c.anchor??=n.slice();
+  c.wait-=dt;
+  if(c.wait<=0){
+   const far=Math.hypot(c.anchor[0]-a,c.anchor[1]-b)>12;
+   c.az=far?Math.atan2(c.anchor[0]-a,c.anchor[1]-b):Math.random()*PI*2;
+   c.wait=3+Math.random()*3;c.duration=c.wait-1.6
+  }
+  c.duration-=dt;
+  if(c.duration>0)goal=[a+si(c.az),b+co(c.az)]
+ }
+ if(!goal){if(old)dirty=true;return}
+ const angle=Math.atan2(goal[0]-a,goal[1]-b),dist=Math.min(dt*speed,Math.hypot(goal[0]-a,goal[1]-b));
+ for(const k of [0,.62,-.62,1.16,-1.16]){
+  const dir=angle+k,u=a+dist*si(dir),v=b+dist*co(dir);
+  if(!canStand(u,v,h)||!canStand((a+u)/2,(b+v)/2,h))continue;
+  n[0]=u;n[1]=v;c.walk=1;c.az=dir;c.phase+=dist*3.3;dirty=true;break
+ }
+ if(c.action===1){
+  c.stuck=c.walk&&Math.abs(c.az-angle)<.1?0:c.stuck+dt;
+  if(c.stuck>1.55&&!seated())regroup()
+ }else if(!c.walk)c.wait=0
+}
+
 const tale={mode:'',t:0,heard:false,met:false,npc:[X(178),Y(701)],msg:0,final:false};
 const lines=[
  '你终于回来了！我还以为你又迷路了。',
@@ -2248,13 +2370,13 @@ function meet(){
  tale.angle=Math.atan2(x-a,y-b);
  groundWalker();yaw=Math.atan2(a-x,b-y);pitch=-.045;talkLine()
 }
-function studentAt(put,a,b,h,az,size,wave,tilt){
+function studentAt(put,a,b,h,az,size,wave,tilt,stride=0){
  const hip=h+.726*size;
  const body=(d,z,r)=>pose(a+d*co(az)*size,b-d*si(az)*size,hip+z*size,az,r,0,size,size,size);
  put('studentBody',body(0,0,0));
  put('studentHead',pose(a,b,hip+.87*size,az+tilt*.62,-Math.abs(tilt)*.32,tilt*.28,size,size,size));
  for(const d of [-1,1]){
-  put('studentLeg',body(d*.119,0,d*.045));put('studentArm',body(d*.355,.58,d===1?wave:0))
+  put('studentLeg',body(d*.119,0,d*(.045+stride)));put('studentArm',body(d*.355,.58,wave?(d===1?wave:0):-d*stride))
  }
 }
 function makeLeaveSlip(tri,end){
@@ -2439,8 +2561,8 @@ function storyDraw(put){
  if(!['rise','choice','end'].includes(s.mode)){
   const [a,b]=s.npc;
   if(s.gone||rangeQ(s.npc)>110)return;
-  const talk=s.mode==='talk',wave=talk?(s.line===0?2.45+.32*si(6*t):s.line===1?1.52:0):rangeQ(s.npc)<16?2.4+.3*si(5*clockQ):0;
-  studentAt(put,a,b,floorAt(a,b),talk?s.angle:Math.atan2(x-a,y-b),1,wave,talk&&[1,2].includes(s.line)?si(t*2.7)*.69:0);
+  const talk=s.mode==='talk',wave=talk?(s.line===0?2.45+.32*si(6*t):s.line===1?1.52:0):!s.met&&!companion.walk&&rangeQ(s.npc)<16?2.4+.3*si(5*clockQ):0;
+  studentAt(put,a,b,floorAt(a,b),talk?s.angle:companion.walk?companion.az:Math.atan2(x-a,y-b),1,wave,talk&&[1,2].includes(s.line)?si(t*2.7)*.69:0,talk?0:companion.walk*.52*si(companion.phase));
   if(!s.met&&!talk){put('orb',pose(a,b,2.52+.09*si(clockQ*3),clockQ,0,0,.39,.39,.39))}
   return
  }
@@ -2505,7 +2627,7 @@ function storyDraw(put){
  }
  if(white){
   studentAt(put,22,-15,44,PI,5.1,2.4+.3*si(t*4),.15);
-  put('leaveSlip',pose(-22,-18.45,43,0,.045,-.045+.018*si(t*1.6)));
+  put('leaveSlip',pose(-22,-18.45,43.6,0,.045,-.045+.018*si(t*1.6),.5,.5,.5));
  }else if(t>7.2){
   const r=.2+ease((t-7.2)/2.8)*35;
   ball('lightOrb',-22,-18,76,r)
@@ -2525,10 +2647,6 @@ function storyTick(dt){
    storyTick(0);return
   }
   if(seated()||filming())return;
-  if(!s.heard&&rangeQ([X(283),Y(852)])<18){
-   s.heard=true;s.msg=4;say('远处传来神秘的声音','“来寻找我吧”')
-  }
-  if(!s.met&&rangeQ(s.npc)<5.5)meet();
   if(!s.gone&&rangeQ(s.npc)<18)dirty=true;
   return
  }
@@ -2577,7 +2695,7 @@ function storyTick(dt){
   }else if(t>.85){
    const friend=s.outcome==='friend';
    jet.m=jet.xyz=null;jet.power=0;uiMode('idle');scene('');jump(friend?0:1);
-   s.met=s.heard=true;s.gone=!friend;s.npc=[x+1.1,y+3.4];
+   s.met=s.heard=true;s.gone=!friend;s.npc=[x+1.1,y+3.4];Object.assign(companion,{action:0,path:[],walk:0,anchor:null});
    drake.time=8;questDisplay();s.msg=4;
    say(friend?'同学':'校门外',friend?'你把我带回来了。谢谢你。':'你拿着请假条，独自回到了校门外。')
   }
@@ -2599,7 +2717,7 @@ function frame(now){
  let dif=floorAt(x,y)-z;if(Math.abs(dif)>.002){z+=dif*Math.min(1,dt*19);dirty=true}
  if(dirty){const label=sites[nearest()][0]+(touch?'':' 附近　 ·　 空格 跳跃　 ·　 V 视角　 ·　 M 地图　 ·　 Esc 暂停');if($('status').textContent!==label)$('status').textContent=label}
  }
- if(live){if(!tale.mode)encounter(elapsed,dt);storyTick(elapsed)}if(live&&dirty&&!dragonScene()&&quest!==4&&quest!==9&&quest!==7&&!(jet.mode==='fly'&&livingBoss()&&!touch))flightLabel();if(dirty){adaptScale(now);draw()}else previousDraw=0;requestAnimationFrame(frame)
+ if(live){if(!filming())companionTick(dt);if(!tale.mode)encounter(elapsed,dt);storyTick(elapsed);npcButtons()}if(live&&dirty&&!dragonScene()&&quest!==4&&quest!==9&&quest!==7&&!(jet.mode==='fly'&&livingBoss()&&!touch))flightLabel();if(dirty){adaptScale(now);draw()}else previousDraw=0;requestAnimationFrame(frame)
 }
 function pause(){live=false;clearInput();document.body.classList.remove('live');if(document.pointerLockElement)document.exitPointerLock();label(nearest());go.textContent='继续漫游　→'}
 function begin(){resetMouse();started=true;live=true;dirty=true;document.body.classList.add('live');if(touch)return;try{cv.requestPointerLock()?.catch(()=>{})}catch{}}
@@ -2661,6 +2779,9 @@ onkeydown=e=>{if(go.disabled)return;
   if(!e.repeat&&['Space','Enter'].includes(e.code))nextLine();
   else if(tale.mode==='choice'){keys[e.code]=true;if(e.code==='KeyQ')tale.tap=true}
   return
+ }
+ if(live&&!e.repeat&&['KeyY','KeyU'].includes(e.code)){
+  e.preventDefault();if(e.code==='KeyY')npcSpeak();else cycleMode();return
  }
  if(quest===2||quest===4||quest===7||quest===9||dragonScene()){if(e.code==='Escape')pause();return}
  if(live&&jet.mode==='fly'&&['KeyQ','KeyT'].includes(e.code)){
